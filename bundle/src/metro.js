@@ -224,6 +224,17 @@ export function findByStoreName(name) {
     }, false);
 }
 
+export function getDebugState() {
+    var mods = getModulesObject();
+    var keys = mods ? Object.keys(mods) : [];
+    return {
+        hasRequire: typeof realRequire === "function",
+        hasModules: !!mods,
+        moduleCount: keys.length,
+        sampleKeys: keys.slice(0, 5)
+    };
+}
+
 export function prepare() {
     if (prepared) return;
     prepared = true;

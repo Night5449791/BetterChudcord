@@ -10,6 +10,7 @@ import {
     notifyAllInitialized,
     requireModule,
     forEachModule,
+    getDebugState,
 } from "./metro.js";
 import { before, after, instead } from "./patcher.js";
 import { getNativeModule, readFileText, writeFileText, documentsDir } from "./native.js";
@@ -299,7 +300,7 @@ export function initRuntime() {
         applyAmoled(!!settings.amoled);
         loadExternalPlugins(api);
         scheduleSettingsUI(api);
-        log("runtime initialized");
+        log("runtime initialized " + JSON.stringify(getDebugState()));
     }).catch(function (e) {
         warn("settings load failed", e);
         loadExternalPlugins(api);

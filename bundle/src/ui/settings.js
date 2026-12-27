@@ -15,7 +15,28 @@ export function patchSettingsUI(api) {
 
     var React = api.metro.findByProps("createElement", "useState", "useEffect");
     if (!React || typeof React.createElement !== "function") {
-        log("settings UI: React not found");
+        var probe = [
+            "createElement",
+            "useState",
+            "useEffect",
+            "Component",
+            "View",
+            "Text",
+            "ScrollView",
+            "Switch",
+            "SETTING_RENDERER_CONFIG",
+            "createList",
+            "getRootNavigationRef",
+            "NavigationContainer",
+            "SemanticColor",
+        ].map(function (name) {
+            try {
+                return name + "=" + (api.metro.findByProps(name) ? "1" : "0");
+            } catch (e) {
+                return name + "=err";
+            }
+        }).join(",");
+        log("settings UI: React not found; probes " + probe);
         return false;
     }
 
