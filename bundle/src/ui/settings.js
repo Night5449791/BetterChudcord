@@ -76,28 +76,39 @@ export function patchSettingsUI(api) {
     var assetsMod = api.metro.findByProps("getAssetByID");
 
     var assetCache = {};
-    function findAssetId(name) {
-        if (Object.prototype.hasOwnProperty.call(assetCache, name)) return assetCache[name];
-        var found;
-        if (assetsMod && typeof assetsMod.getAssetByID === "function") {
-            api.metro.forEachModule(function (id, exports) {
-                if (typeof exports === "number") {
-                    try {
-                        var asset = assetsMod.getAssetByID(exports);
-                        if (asset && asset.name === name) {
-                            found = exports;
-                            return false;
-                        }
-                    } catch (e) {}
+    var wantedAssets = {
+        "WrenchIcon": true,
+        "SettingsIcon": true,
+        "CircleInformationIcon-primary": true,
+        "CircleInformationIcon": true
+    };
+    var assetsResolved = false;
+    function resolveAssets() {
+        if (assetsResolved) return;
+        assetsResolved = true;
+        if (!assetsMod || typeof assetsMod.getAssetByID !== "function") return;
+        api.metro.forEachModule(function (id, exports) {
+            if (typeof exports !== "number") return;
+            try {
+                var asset = assetsMod.getAssetByID(exports);
+                if (asset && asset.name && wantedAssets[asset.name] && assetCache[asset.name] === undefined) {
+                    assetCache[asset.name] = exports;
                 }
-            });
-        }
-        assetCache[name] = found;
-        return found;
+            } catch (e) {}
+        });
+    }
+    function findAssetId(name) {
+        if (!assetsResolved) resolveAssets();
+        return assetCache[name];
     }
 
     var gearIcon = findAssetId("WrenchIcon") || findAssetId("SettingsIcon");
     var infoIcon = findAssetId("CircleInformationIcon-primary") || findAssetId("CircleInformationIcon");
+
+    var flashListMod = null;
+    try { flashListMod = api.metro.findByProps("FlashList"); } catch (e) {}
+    var FlashListComp = flashListMod && flashListMod.FlashList;
+    var NativeList = FlashListComp || RN.FlatList || null;
 
     function Txt(props) {
         var variant = props.variant || "text-md/medium";
@@ -587,7 +598,7 @@ export function patchSettingsUI(api) {
             { id: "betterchudcord", title: "BetterChudcord" },
             { id: "equicord", title: "Equicord" }
         ];
-        var sections = [];
+        var listData = [];
         for (var c = 0; c < categories.length; c++) {
             (function (category) {
                 var list = [];
@@ -604,36 +615,73 @@ export function patchSettingsUI(api) {
                     if (sa !== sb) return sa - sb;
                     return String(a.name).localeCompare(String(b.name));
                 });
-                var cards = [];
+                listData.push({
+                    type: "category",
+                    key: "category:" + category.id,
+                    title: category.title,
+                    count: list.length
+                });
                 for (var k = 0; k < list.length; k++) {
-                    (function (plugin) {
-                        cards.push(h(PluginCard, {
-                            key: plugin.id,
-                            plugin: plugin,
-                            onOpen: function (p) { openDetail(p); },
-                            onToggle: function (p, next) {
-                                if (p.status === "unported") return;
-                                api.settings.plugins[p.id] = next;
-                                api.saveSettings();
-                                api.applyPlugin(p.id);
-                                rerender();
-                            }
-                        }));
-                    })(list[k]);
+                    listData.push({
+                        type: "plugin",
+                        key: "plugin:" + list[k].id,
+                        plugin: list[k]
+                    });
                 }
-                sections.push(h(View, { key: category.id, style: { marginBottom: 14 } },
-                    h(Txt, { variant: "heading-md/semibold", color: "text-strong", style: { marginBottom: 8 } }, category.title + " (" + list.length + ")"),
-                    h(View, { style: { flexDirection: "column" } }, cards)
-                ));
             })(categories[c]);
         }
 
-        if (!sections.length) {
-            sections.push(h(View, { key: "empty", style: { paddingVertical: 24, alignItems: "center" } },
-                h(Txt, { variant: "text-md/medium", color: "text-muted" }, "No plugins found.")));
+        function renderListItem(info) {
+            var item = info.item;
+            if (item.type === "category") {
+                return h(View, { style: { paddingTop: 6, paddingBottom: 8 } },
+                    h(Txt, { variant: "heading-md/semibold", color: "text-strong" }, item.title + " (" + item.count + ")")
+                );
+            }
+            var plugin = item.plugin;
+            return h(PluginCard, {
+                plugin: plugin,
+                onOpen: function (p) { openDetail(p); },
+                onToggle: function (p, next) {
+                    if (p.status === "unported") return;
+                    api.settings.plugins[p.id] = next;
+                    api.saveSettings();
+                    api.applyPlugin(p.id);
+                    rerender();
+                }
+            });
         }
 
-        return h(ScrollView, { style: { flex: 1 }, contentContainerStyle: { padding: 16 } }, filterSection, sections);
+        var emptyView = null;
+        if (!listData.length) {
+            emptyView = h(View, { style: { paddingVertical: 24, alignItems: "center" } },
+                h(Txt, { variant: "text-md/medium", color: "text-muted" }, "No plugins found."));
+        }
+
+        if (NativeList) {
+            var listProps = {
+                data: listData,
+                keyExtractor: function (item) { return item.key; },
+                renderItem: renderListItem,
+                ListHeaderComponent: filterSection,
+                ListEmptyComponent: emptyView,
+                initialNumToRender: 8,
+                maxToRenderPerBatch: 8,
+                windowSize: 6,
+                removeClippedSubviews: true,
+                style: { flex: 1 },
+                contentContainerStyle: { padding: 16 }
+            };
+            if (FlashListComp) listProps.estimatedItemSize = 110;
+            return h(NativeList, listProps);
+        }
+
+        var children = [filterSection];
+        for (var d = 0; d < listData.length; d++) {
+            children.push(renderListItem({ item: listData[d] }));
+        }
+        if (emptyView) children.push(emptyView);
+        return h(ScrollView, { style: { flex: 1 }, contentContainerStyle: { padding: 16 } }, children);
     }
 
     function SettingsPage() {
