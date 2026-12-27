@@ -1,0 +1,12 @@
+sample
+
+# Build output
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# JS bundle deps/output
+bundle/node_modules/
+bundle/dist/

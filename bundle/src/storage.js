@@ -1,0 +1,98 @@
+import { log } from "./log.js";
+import { getNativeCacheModule, readFileText, writeFileText } from "./native.js";
+
+export var SETTINGS_PATH = "betterchudcord/settings.json";
+export var CACHE_KEY = "BetterChudcordSettings";
+
+export var settings = {
+    noTrack: true,
+    developerSettings: false,
+    silentTyping: false,
+    amoled: false,
+    animationSpeed: 1,
+    externalPlugins: []
+};
+
+var loaded = false;
+var listeners = [];
+
+function merge(raw) {
+    if (!raw || typeof raw !== "object") return;
+    if (Object.prototype.hasOwnProperty.call(raw, "noTrack")) settings.noTrack = !!raw.noTrack;
+    if (Object.prototype.hasOwnProperty.call(raw, "developerSettings")) settings.developerSettings = !!raw.developerSettings;
+    if (Object.prototype.hasOwnProperty.call(raw, "silentTyping")) settings.silentTyping = !!raw.silentTyping;
+    if (Object.prototype.hasOwnProperty.call(raw, "amoled")) settings.amoled = !!raw.amoled;
+    if (Object.prototype.hasOwnProperty.call(raw, "animationSpeed")) {
+        var speed = Number(raw.animationSpeed);
+        if (!isNaN(speed) && speed > 0) settings.animationSpeed = speed;
+    }
+    if (Object.prototype.hasOwnProperty.call(raw, "externalPlugins") && Array.isArray(raw.externalPlugins)) {
+        settings.externalPlugins = raw.externalPlugins.filter(function (item) {
+            return typeof item === "string";
+        });
+    }
+}
+
+export function loadSettings() {
+    if (loaded) return Promise.resolve(settings);
+    loaded = true;
+
+    return readFileText(SETTINGS_PATH).catch(function () {
+        return null;
+    }).then(function (raw) {
+        if (raw) {
+            try {
+                merge(JSON.parse(raw));
+            } catch (e) {
+                log("settings JSON is invalid", e);
+            }
+            return null;
+        }
+
+        // One-time migration from the MMKV cache fallback.
+        var cache = getNativeCacheModule();
+        if (!cache || typeof cache.getItem !== "function") return null;
+        return Promise.resolve(cache.getItem(CACHE_KEY)).catch(function () {
+            return null;
+        }).then(function (cached) {
+            if (!cached) return null;
+            try {
+                merge(JSON.parse(cached));
+            } catch (e) {}
+            return null;
+        });
+    }).then(function () {
+        return saveSettings();
+    }).then(function () {
+        return settings;
+    });
+}
+
+export function saveSettings() {
+    var json = JSON.stringify(settings);
+    return writeFileText(SETTINGS_PATH, json).catch(function (e) {
+        log("file settings save failed, trying MMKV", e);
+        var cache = getNativeCacheModule();
+        if (cache && typeof cache.setItem === "function") {
+            try {
+                cache.setItem(CACHE_KEY, json);
+            } catch (e2) {}
+        }
+    });
+}
+
+export function onSettingsChanged(listener) {
+    listeners.push(listener);
+    return function () {
+        var index = listeners.indexOf(listener);
+        if (index >= 0) listeners.splice(index, 1);
+    };
+}
+
+export function notifySettingsChanged(key) {
+    for (var i = 0; i < listeners.length; i++) {
+        try {
+            listeners[i](key, settings[key]);
+        } catch (e) {}
+    }
+}
