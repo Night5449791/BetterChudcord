@@ -26,6 +26,7 @@ import {
     dispatchPreSend,
     dispatchPreEdit
 } from "./equicord.js";
+import { equicordCatalog } from "./equicord-catalog.js";
 
 var initialized = false;
 var externalInstances = [];
@@ -427,7 +428,7 @@ function transformSendArgs(args) {
     for (var i = 0; i < args.length; i++) {
         var arg = args[i];
         if (typeof arg === "string") {
-            var next = transformMessageContent(arg);
+            var next = transformOutgoingContent(arg);
             if (next !== arg) {
                 try { args[i] = next; } catch (e) {}
             }
@@ -435,12 +436,43 @@ function transformSendArgs(args) {
         }
         if (!arg || typeof arg !== "object") continue;
         if (typeof arg.content === "string") {
-            var transformed = transformMessageContent(arg.content);
+            var transformed = transformOutgoingContent(arg.content);
             if (transformed !== arg.content) {
                 try { arg.content = transformed; } catch (e) {}
             }
         }
     }
+}
+
+function unindentText(str) {
+    str = str.replace(/\t/g, "    ");
+    var matches = str.match(/^ *(?=\S)/gm);
+    var minIndent = 0;
+    if (matches && matches.length) {
+        minIndent = Infinity;
+        for (var i = 0; i < matches.length; i++) {
+            if (matches[i].length < minIndent) minIndent = matches[i].length;
+        }
+    }
+    if (!minIndent || !isFinite(minIndent)) return str;
+    return str.replace(new RegExp("^ {" + minIndent + "}", "gm"), "");
+}
+
+function unindentCodeBlocks(content) {
+    if (typeof content !== "string" || content.indexOf("```") === -1) return content;
+    return content.replace(/```(.|\n)*?```/g, function (match) {
+        var lines = match.split("\n");
+        if (lines.length < 2) return match;
+        var suffix = "";
+        if (lines[lines.length - 1] === "```") suffix = lines.pop();
+        return lines[0] + "\n" + unindentText(lines.slice(1).join("\n")) + "\n" + suffix;
+    });
+}
+
+function transformOutgoingContent(content) {
+    if (settings.plugins.unindent) content = unindentCodeBlocks(content);
+    content = transformMessageContent(content);
+    return content;
 }
 
 function applyFakeNitroMessageHook(target) {
@@ -472,7 +504,7 @@ function applyFakeNitroMessageHook(target) {
                     } catch (e) {
                         warn("message event dispatch failed", e);
                     }
-                    if (fakeNitroEnabled()) {
+                    if (fakeNitroEnabled() || settings.plugins.unindent) {
                         try { transformSendArgs(args); } catch (e) {}
                     }
                     return original.apply(this, args);
@@ -690,6 +722,8 @@ function registerEquicordPlugin(plugin) {
         name: id,
         description: plugin.description || "",
         defaultEnabled: !!(plugin.enabledByDefault || plugin.required),
+        category: "equicord",
+        status: "ported",
         settings: convertEquicordSettings(plugin.settings),
         equicord: true
     });
@@ -718,6 +752,8 @@ var builtinPlugins = [
         name: "FakeNitro",
         description: "Allows you to send fake emojis/stickers, use nitro themes, and stream in nitro quality.",
         defaultEnabled: false,
+        category: "equicord",
+        status: "ported",
         settings: [
             { key: "enableEmojiBypass", type: "boolean", label: "Enable Emoji Bypass", description: "Allow external and animated emojis without Nitro." },
             {
@@ -750,27 +786,83 @@ var builtinPlugins = [
         id: "dontRoundMyTimestamps",
         name: "Don't Round My Timestamps",
         description: "Always round relative timestamps down (7.6y becomes 7y instead of 8y).",
-        defaultEnabled: false
+        defaultEnabled: false,
+        category: "equicord",
+        status: "ported"
+    },
+    {
+        id: "unindent",
+        name: "Unindent",
+        description: "Trims leading indentation from codeblocks before sending or editing messages.",
+        defaultEnabled: false,
+        category: "equicord",
+        status: "ported"
     },
     {
         id: "noTypingIndicator",
         name: "Hide Typing Indicator",
         description: "Hide other users' typing indicator by returning an empty typing map.",
-        defaultEnabled: false
+        defaultEnabled: false,
+        category: "betterchudcord",
+        status: "ported"
     },
     {
         id: "platformSpoof",
         name: "Platform Spoof (iOS)",
         description: "Report this Android client as iOS to Discord's platform module.",
-        defaultEnabled: false
+        defaultEnabled: false,
+        category: "betterchudcord",
+        status: "ported"
     },
     {
         id: "noPendingCount",
         name: "Hide Friend Request Badge",
         description: "Return 0 from the pending friend request count.",
-        defaultEnabled: false
+        defaultEnabled: false,
+        category: "betterchudcord",
+        status: "ported"
     }
 ];
+
+var catalogRegistered = false;
+
+function registerCatalogPlugins() {
+    if (catalogRegistered) return;
+    catalogRegistered = true;
+    var existing = {};
+    for (var i = 0; i < builtinPlugins.length; i++) {
+        existing[builtinPlugins[i].id] = true;
+    }
+    for (var j = 0; j < equicordCatalog.length; j++) {
+        var entry = equicordCatalog[j];
+        if (!entry || !entry.id || existing[entry.id]) continue;
+        existing[entry.id] = true;
+        if (!Object.prototype.hasOwnProperty.call(settings.plugins, entry.id)) {
+            settings.plugins[entry.id] = false;
+        }
+        if (entry.settings && entry.settings.length) {
+            if (!settings.pluginSettings[entry.id]) settings.pluginSettings[entry.id] = {};
+            var target = settings.pluginSettings[entry.id];
+            for (var k = 0; k < entry.settings.length; k++) {
+                var setting = entry.settings[k];
+                if (target[setting.key] === undefined && setting.defaultValue !== undefined) {
+                    target[setting.key] = setting.defaultValue;
+                }
+            }
+        }
+        builtinPlugins.push({
+            id: entry.id,
+            name: entry.name || entry.id,
+            description: entry.description || "",
+            defaultEnabled: false,
+            category: "equicord",
+            status: "unported",
+            tags: entry.tags || [],
+            settings: entry.settings || [],
+            hasPatches: !!entry.hasPatches
+        });
+    }
+}
 
 export function initRuntime() {
     if (initialized) return;
@@ -785,12 +877,14 @@ export function initRuntime() {
 
     loadSettings().then(function () {
         applyAmoled(!!settings.amoled);
+        registerCatalogPlugins();
         initPluginPatches();
         loadExternalPlugins(api);
         scheduleSettingsUI(api);
         log("runtime initialized " + JSON.stringify(getDebugState()));
     }).catch(function (e) {
         warn("settings load failed", e);
+        registerCatalogPlugins();
         initPluginPatches();
         loadExternalPlugins(api);
         scheduleSettingsUI(api);

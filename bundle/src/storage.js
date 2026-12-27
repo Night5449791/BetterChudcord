@@ -15,7 +15,8 @@ export var settings = {
         noTypingIndicator: false,
         platformSpoof: false,
         noPendingCount: false,
-        fakeNitro: false
+        fakeNitro: false,
+        unindent: false
     },
     pluginSettings: {
         fakeNitro: {

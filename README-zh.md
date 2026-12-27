@@ -12,12 +12,12 @@
 - **AMOLED Theme**（实验性）：基于 `SemanticColor` 模块尽力生成纯黑深色主题，找不到模块时自动跳过。
 - **Animation Speed**：原生 hook `ValueAnimator.setDuration` / `Animation.setDuration`，按设置缩放动画时长。
 - **BetterChudcord 设置页**：向 Discord 设置列表注入 BetterChudcord 分类，包含 **Settings**（核心选项）和 **Plugins** 两个入口。
-- **Plugins 标签页**：内置从 Equicord 思路移植的插件开关，并支持每个插件独立设置页（齿轮按钮）：
-  - **FakeNitro**：绕过 Nitro 能力检查（`canUseClientThemes`、`canUsePremiumAppIcons`、`canUseCustomStickersEverywhere`、`canUseEmojisEverywhere`、`canUseAnimatedEmojis`、`canStreamQuality`、`canUseHighVideoUploadQuality`、soundboard 等），并在发送/编辑消息时把不可用自定义 emoji 的 markdown 转为 CDN 链接。自带设置页（emoji/sticker 绕过、尺寸、超链接、推流画质绕过等）。
-  - **Don't Round My Timestamps**：通过 `moment.relativeTimeRounding` 让相对时间向下取整。
-  - **Hide Typing Indicator**：让 `getTypingUsers` 返回空对象。
-  - **Platform Spoof (iOS)**：让 Discord 平台模块返回 `ios`。
-  - **Hide Friend Request Badge**：让 `getPendingCount` 返回 `0`。
+- **Plugins 标签页**：按 **BetterChudcord** 和 **Equicord** 分类显示。
+  - BetterChudcord：移动端专属插件（Hide Typing Indicator、Platform Spoof (iOS)、Hide Friend Request Badge）。
+  - Equicord：已移植插件置顶（FakeNitro、Don't Round My Timestamps、Unindent），其后是自动生成的完整 Equicord 插件目录（包含元数据与设置定义）；未移植条目会禁用并显示“Not ported yet”提示，等待后续移动端运行时移植。
+  - FakeNitro 绕过 Nitro 能力检查（`canUseClientThemes`、`canUsePremiumAppIcons`、`canUseCustomStickersEverywhere`、`canUseEmojisEverywhere`、`canUseAnimatedEmojis`、`canStreamQuality`、`canUseHighVideoUploadQuality`、soundboard 等），并在发送/编辑消息时把不可用自定义 emoji 的 markdown 转为 CDN 链接，自带设置页。
+  - Unindent 在发送/编辑消息前裁剪代码块缩进。
+  - Don't Round My Timestamps 通过 `moment.relativeTimeRounding` 让相对时间向下取整。
 - **外部插件**：支持从 Discord 文件目录加载简单 JS 插件，也支持按 Equicord 兼容 API 编写的 CommonJS 插件（`definePlugin`、`definePluginSettings`、webpack finder、`@webpack/common`、`@api/Settings`、`@api/MessageEvents`、`@utils/*`）。
 - **Equicord 兼容层**：`betterchudcord.equicord` / `require("@webpack")` / `require("@api/Settings")` / `require("@webpack/common")` 等，见下文。
 
@@ -82,7 +82,8 @@ debug 构建在 bundle 注入成功后会弹出 `BetterChudcord JS injected` Toa
     "noTypingIndicator": false,
     "platformSpoof": false,
     "noPendingCount": false,
-    "fakeNitro": false
+    "fakeNitro": false,
+    "unindent": false
   },
   "pluginSettings": {
     "fakeNitro": {

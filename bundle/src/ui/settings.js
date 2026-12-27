@@ -1,14 +1,6 @@
 import { log, warn } from "../log.js";
 
 var patched = false;
-var colors = {
-    bg: "#111214",
-    card: "#1e1f22",
-    text: "#f2f3f5",
-    muted: "#b5bac1",
-    border: "#2b2d31",
-    accent: "#5865f2"
-};
 
 export function patchSettingsUI(api) {
     if (patched) return true;
@@ -51,121 +43,112 @@ export function patchSettingsUI(api) {
         return false;
     }
 
+    // Discord's native redesigned settings components.
+    var NativeComponents = api.metro.findByProps("TableSwitchRow", "TableRowGroup", "TableRowIcon");
+    if (!NativeComponents) {
+        var mod = api.metro.findByProps("TableSwitchRow");
+        if (mod && mod.TableSwitchRow) NativeComponents = mod;
+    }
+
+    var TableSwitchRow = NativeComponents && NativeComponents.TableSwitchRow;
+    var TableRow = (NativeComponents && NativeComponents.TableRow) || api.metro.findByProps("TableRow", "TableRowIcon");
+    var TableRowGroup = NativeComponents && NativeComponents.TableRowGroup;
+    var TableRowIcon = NativeComponents && NativeComponents.TableRowIcon;
+    var TableRadioGroup = NativeComponents && NativeComponents.TableRadioGroup;
+    var TableRadioRow = NativeComponents && NativeComponents.TableRadioRow;
+    var TextInputMod = api.metro.findByProps("TextInput", "TextArea");
+    var NativeTextInput = TextInputMod && TextInputMod.TextInput;
+    var Stack = api.metro.findByProps("Stack", "TableRow");
+    var StackComp = Stack && Stack.Stack;
+
+    if (!TableSwitchRow) {
+        // Fallback to Discord's legacy FormSwitchRow if the redesigned module is unavailable.
+        var Forms = api.metro.findByProps("FormSwitchRow", "FormSection");
+        if (Forms && Forms.FormSwitchRow) {
+            TableSwitchRow = function (props) {
+                return h(Forms.FormSwitchRow, {
+                    label: props.label,
+                    subLabel: props.subLabel,
+                    value: props.value,
+                    disabled: props.disabled,
+                    onValueChange: props.onValueChange
+                });
+            };
+        }
+    }
+
+    if (!TableSwitchRow) {
+        warn("settings UI: native Discord switch row not found");
+        return false;
+    }
+
     var h = React.createElement;
     var View = RN.View;
-    var Text = RN.Text;
     var ScrollView = RN.ScrollView || RN.View;
-    var Switch = RN.Switch;
-    var Pressable = RN.Pressable || RN.TouchableOpacity;
+    var Text = RN.Text;
+
+    function rowIcon() {
+        if (!TableRowIcon) return undefined;
+        return h(TableRowIcon, { source: undefined });
+    }
 
     function SwitchRow(props) {
-        var label = props.label;
-        var note = props.note;
-        var value = !!props.value;
-        var onChange = props.onChange;
+        var extra = {};
+        if (props.subLabel !== undefined) extra.subLabel = props.subLabel;
+        if (props.disabled !== undefined) extra.disabled = props.disabled;
+        if (TableRowIcon) extra.icon = rowIcon();
+        extra.label = props.label;
+        extra.value = !!props.value;
+        extra.onValueChange = function (next) {
+            if (props.disabled) return;
+            props.onChange(next);
+        };
 
-        var control;
-        if (Switch) {
-            control = h(Switch, {
-                value: value,
-                onValueChange: onChange
-            });
-        } else {
-            var ToggleButton = Pressable || View;
-            control = h(ToggleButton, {
-                onPress: function () { onChange(!value); },
-                style: {
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 6,
-                    backgroundColor: colors.accent
-                }
-            }, h(Text, { style: { color: "#ffffff", fontSize: 13 } }, value ? "ON" : "OFF"));
+        // If the plugin has its own settings page, make the row navigate there via trailing arrow.
+        if (props.onSettings && TableRow && !TableSwitchRow.__bcHasTrailing) {
+            return h(View, {
+                style: { flexDirection: "row", alignItems: "center" }
+            },
+                h(TableSwitchRow, extra),
+                h(TableRow, {
+                    arrow: true,
+                    label: "",
+                    onPress: props.onSettings
+                })
+            );
         }
-
-        var gear = null;
-        if (props.onSettings) {
-            var GearButton = Pressable || View;
-            gear = h(GearButton, {
-                onPress: props.onSettings,
-                style: {
-                    paddingHorizontal: 8,
-                    paddingVertical: 4,
-                    marginRight: 8,
-                    borderRadius: 6,
-                    backgroundColor: colors.border
-                }
-            }, h(Text, { style: { color: colors.text, fontSize: 16 } }, "⚙"));
-        }
-
-        return h(View, {
-            style: {
-                flexDirection: "row",
-                alignItems: "center",
-                paddingVertical: 12,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border
-            }
-        },
-            h(View, { style: { flex: 1, paddingRight: 12 } },
-                h(Text, { style: { color: colors.text, fontSize: 16 } }, label),
-                note ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2 } }, note) : null
-            ),
-            gear,
-            control
-        );
+        return h(TableSwitchRow, extra);
     }
 
-    function ToggleRow(props) {
-        var settingKey = props.settingKey;
-        return h(SwitchRow, {
-            label: props.label,
-            note: props.note,
-            value: !!api.settings[settingKey],
-            onChange: function (next) {
-                api.settings[settingKey] = next;
-                api.saveSettings();
-                api.applySetting(settingKey);
-                if (props.onChanged) props.onChanged();
-            }
-        });
-    }
-
-    function SpeedRow(props) {
-        var speeds = [0.5, 1, 1.5, 2];
+    function SelectRow(props) {
+        var options = props.options || [];
         var buttons = [];
-        for (var i = 0; i < speeds.length; i++) {
-            (function (speed) {
-                var active = Math.abs(Number(api.settings.animationSpeed) - speed) < 0.01;
-                var Button = Pressable || View;
-                buttons.push(h(Button, {
-                    key: String(speed),
-                    onPress: function () {
-                        api.settings.animationSpeed = speed;
-                        api.saveSettings();
-                        if (props.onChanged) props.onChanged();
-                    },
-                    style: {
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        marginRight: 6,
-                        borderRadius: 6,
-                        backgroundColor: active ? colors.accent : colors.border
-                    }
-                }, h(Text, { style: { color: active ? "#ffffff" : colors.text, fontSize: 13 } }, String(speed) + "x")));
-            })(speeds[i]);
+        for (var i = 0; i < options.length; i++) {
+            (function (option) {
+                var active = option.value === props.value;
+                buttons.push(h(TableRadioRow || View, {
+                    key: String(option.value),
+                    label: option.label,
+                    value: String(option.value),
+                    onPress: function () { props.onChange(option.value); },
+                    icon: TableRowIcon ? rowIcon() : undefined
+                }));
+            })(options[i]);
         }
-
-        return h(View, {
-            style: {
-                paddingVertical: 12,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border
-            }
-        },
-            h(Text, { style: { color: colors.text, fontSize: 16 } }, "Animation Speed"),
-            h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 8 } }, "Scales Android animations inside Discord. Applied within a few seconds."),
-            h(View, { style: { flexDirection: "row", alignItems: "center" } }, buttons)
+        if (TableRadioGroup) {
+            return h(TableRadioGroup, {
+                title: props.label,
+                value: String(props.value),
+                onChange: function (next) {
+                    for (var j = 0; j < options.length; j++) {
+                        if (String(options[j].value) === next) props.onChange(options[j].value);
+                    }
+                }
+            }, buttons);
+        }
+        return h(View, { style: { paddingVertical: 10 } },
+            h(Text, { style: { marginBottom: 8 } }, props.label),
+            buttons
         );
     }
 
@@ -176,80 +159,88 @@ export function patchSettingsUI(api) {
             setState(function (n) { return n + 1; });
         };
 
-        return h(ScrollView, {
-            style: { flex: 1, backgroundColor: colors.bg },
-            contentContainerStyle: { padding: 16 }
-        },
-            h(View, {
-                style: {
-                    backgroundColor: colors.card,
-                    borderRadius: 10,
-                    paddingHorizontal: 14
-                }
-            },
-                h(ToggleRow, {
-                    label: "No Track",
-                    settingKey: "noTrack",
-                    note: "Block Sentry, AppsFlyer and analytics tracking.",
-                    onChanged: rerender
-                }),
-                h(ToggleRow, {
-                    label: "Developer Settings",
-                    settingKey: "developerSettings",
-                    note: "Expose Discord developer experiment settings.",
-                    onChanged: rerender
-                }),
-                h(ToggleRow, {
-                    label: "Silent Typing",
-                    settingKey: "silentTyping",
-                    note: "Do not send typing indicators.",
-                    onChanged: rerender
-                }),
-                h(ToggleRow, {
-                    label: "AMOLED Theme",
-                    settingKey: "amoled",
-                    note: "Experimental pure-black theme. Reload if colors do not update.",
-                    onChanged: rerender
-                }),
-                h(SpeedRow, { onChanged: rerender })
-            ),
-            h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 12 } }, "BetterChudcord " + api.version)
-        );
-    }
-
-    function SelectRow(props) {
-        var options = props.options || [];
-        var value = props.value;
-        var buttons = [];
-        for (var i = 0; i < options.length; i++) {
-            (function (option) {
-                var active = option.value === value;
-                var Button = Pressable || View;
-                buttons.push(h(Button, {
-                    key: String(option.value),
-                    onPress: function () { props.onChange(option.value); },
-                    style: {
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        marginRight: 6,
-                        marginBottom: 6,
-                        borderRadius: 6,
-                        backgroundColor: active ? colors.accent : colors.border
-                    }
-                }, h(Text, { style: { color: active ? "#ffffff" : colors.text, fontSize: 13 } }, option.label)));
-            })(options[i]);
-        }
-
-        return h(View, {
-            style: {
-                paddingVertical: 12,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border
-            }
-        },
-            h(Text, { style: { color: colors.text, fontSize: 16 } }, props.label),
-            props.note ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 8 } }, props.note) : null,
-            h(View, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" } }, buttons)
+        return h(ScrollView, { style: { flex: 1 } },
+            h(View, { style: { paddingVertical: 24, paddingHorizontal: 12 } },
+                TableRowGroup ? h(TableRowGroup, { title: "General" },
+                    h(SwitchRow, {
+                        label: "No Track",
+                        note: "Block Sentry, AppsFlyer and analytics tracking.",
+                        value: !!api.settings.noTrack,
+                        onChange: function (next) {
+                            api.settings.noTrack = next;
+                            api.saveSettings();
+                            api.applySetting("noTrack");
+                            rerender();
+                        }
+                    }),
+                    h(SwitchRow, {
+                        label: "Developer Settings",
+                        note: "Expose Discord developer experiment settings.",
+                        value: !!api.settings.developerSettings,
+                        onChange: function (next) {
+                            api.settings.developerSettings = next;
+                            api.saveSettings();
+                            api.applySetting("developerSettings");
+                            rerender();
+                        }
+                    }),
+                    h(SwitchRow, {
+                        label: "Silent Typing",
+                        note: "Do not send typing indicators.",
+                        value: !!api.settings.silentTyping,
+                        onChange: function (next) {
+                            api.settings.silentTyping = next;
+                            api.saveSettings();
+                            api.applySetting("silentTyping");
+                            rerender();
+                        }
+                    }),
+                    h(SwitchRow, {
+                        label: "AMOLED Theme",
+                        note: "Experimental pure-black theme. Reload if colors do not update.",
+                        value: !!api.settings.amoled,
+                        onChange: function (next) {
+                            api.settings.amoled = next;
+                            api.saveSettings();
+                            api.applySetting("amoled");
+                            rerender();
+                        }
+                    })
+                ) : h(View, null,
+                    h(SwitchRow, {
+                        label: "No Track", value: !!api.settings.noTrack,
+                        onChange: function (next) { api.settings.noTrack = next; api.saveSettings(); api.applySetting("noTrack"); rerender(); }
+                    }),
+                    h(SwitchRow, {
+                        label: "Developer Settings", value: !!api.settings.developerSettings,
+                        onChange: function (next) { api.settings.developerSettings = next; api.saveSettings(); api.applySetting("developerSettings"); rerender(); }
+                    }),
+                    h(SwitchRow, {
+                        label: "Silent Typing", value: !!api.settings.silentTyping,
+                        onChange: function (next) { api.settings.silentTyping = next; api.saveSettings(); api.applySetting("silentTyping"); rerender(); }
+                    }),
+                    h(SwitchRow, {
+                        label: "AMOLED Theme", value: !!api.settings.amoled,
+                        onChange: function (next) { api.settings.amoled = next; api.saveSettings(); api.applySetting("amoled"); rerender(); }
+                    })
+                ),
+                TableRowGroup ? h(TableRowGroup, { title: "Animation" },
+                    h(SelectRow, {
+                        label: "Animation Speed",
+                        note: "Scales Android animations inside Discord.",
+                        options: [
+                            { label: "0.5x", value: 0.5 }, { label: "1x", value: 1 },
+                            { label: "1.5x", value: 1.5 }, { label: "2x", value: 2 }
+                        ],
+                        value: api.settings.animationSpeed,
+                        onChange: function (next) {
+                            api.settings.animationSpeed = next;
+                            api.saveSettings();
+                            rerender();
+                        }
+                    })
+                ) : null
+            )
         );
     }
 
@@ -274,116 +265,52 @@ export function patchSettingsUI(api) {
 
         for (var i = 0; i < defs.length; i++) {
             (function (def) {
+                var label = def.label || def.key;
+                var description = def.description || "";
                 if (def.type === "boolean") {
                     rows.push(h(SwitchRow, {
                         key: def.key,
-                        label: def.label,
-                        note: def.description,
+                        label: label,
+                        subLabel: description,
                         value: !!values[def.key],
                         onChange: function (next) { update(def.key, next); }
                     }));
                 } else if (def.type === "select") {
                     rows.push(h(SelectRow, {
                         key: def.key,
-                        label: def.label,
-                        note: def.description,
+                        label: label,
+                        note: description,
                         options: def.options || [],
                         value: values[def.key],
                         onChange: function (next) { update(def.key, next); }
                     }));
-                } else if (def.type === "number") {
-                    var numericInput = null;
-                    if (RN.TextInput) {
-                        numericInput = h(RN.TextInput, {
-                            value: String(values[def.key] === undefined ? "" : values[def.key]),
-                            keyboardType: "numeric",
-                            onChangeText: function (next) {
-                                var parsed = Number(next);
-                                if (!isNaN(parsed)) {
-                                    values[def.key] = parsed;
-                                    api.saveSettings();
-                                    api.applyPlugin(plugin.id);
-                                }
-                            },
-                            style: {
-                                marginTop: 8,
-                                paddingHorizontal: 10,
-                                paddingVertical: 6,
-                                borderRadius: 6,
-                                borderWidth: 1,
-                                borderColor: colors.border,
-                                color: colors.text,
-                                backgroundColor: colors.bg
+                } else if (def.type === "string" || def.type === "number") {
+                    if (NativeTextInput) {
+                        rows.push(h(NativeTextInput, {
+                            key: def.key,
+                            label: label,
+                            placeholder: description,
+                            value: values[def.key] === undefined ? "" : String(values[def.key]),
+                            onChange: function (next) {
+                                var v = def.type === "number" ? Number(next) : next;
+                                if (def.type === "number" && isNaN(v)) return;
+                                update(def.key, v);
                             }
-                        });
+                        }));
                     } else {
-                        numericInput = h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 4 } }, String(values[def.key] || ""));
+                        rows.push(h(TableRow || View, {
+                            key: def.key,
+                            label: label + ": " + String(values[def.key] === undefined ? "" : values[def.key])
+                        }));
                     }
-                    rows.push(h(View, {
-                        key: def.key,
-                        style: {
-                            paddingVertical: 12,
-                            borderBottomWidth: 1,
-                            borderBottomColor: colors.border
-                        }
-                    },
-                        h(Text, { style: { color: colors.text, fontSize: 16 } }, def.label),
-                        def.description ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2 } }, def.description) : null,
-                        numericInput
-                    ));
-                } else if (def.type === "string") {
-                    var input = null;
-                    if (RN.TextInput) {
-                        input = h(RN.TextInput, {
-                            value: String(values[def.key] === undefined ? "" : values[def.key]),
-                            onChangeText: function (next) {
-                                values[def.key] = next;
-                                api.saveSettings();
-                            },
-                            placeholder: def.defaultValue || "",
-                            placeholderTextColor: colors.muted,
-                            style: {
-                                marginTop: 8,
-                                paddingHorizontal: 10,
-                                paddingVertical: 6,
-                                borderRadius: 6,
-                                borderWidth: 1,
-                                borderColor: colors.border,
-                                color: colors.text,
-                                backgroundColor: colors.bg
-                            }
-                        });
-                    } else {
-                        input = h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 4 } }, String(values[def.key] || ""));
-                    }
-                    rows.push(h(View, {
-                        key: def.key,
-                        style: {
-                            paddingVertical: 12,
-                            borderBottomWidth: 1,
-                            borderBottomColor: colors.border
-                        }
-                    },
-                        h(Text, { style: { color: colors.text, fontSize: 16 } }, def.label),
-                        def.description ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2 } }, def.description) : null,
-                        input
-                    ));
                 }
             })(defs[i]);
         }
 
-        return h(ScrollView, {
-            style: { flex: 1, backgroundColor: colors.bg },
-            contentContainerStyle: { padding: 16 }
-        },
-            h(View, {
-                style: {
-                    backgroundColor: colors.card,
-                    borderRadius: 10,
-                    paddingHorizontal: 14
-                }
-            }, rows),
-            h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 12 } }, plugin.description || "")
+        return h(ScrollView, { style: { flex: 1 } },
+            h(View, { style: { paddingVertical: 24, paddingHorizontal: 12 } },
+                TableRowGroup ? h(TableRowGroup, { title: plugin.name }, rows) : h(View, null, rows)
+            )
         );
     }
 
@@ -394,40 +321,63 @@ export function patchSettingsUI(api) {
             setState(function (n) { return n + 1; });
         };
 
-        var rows = [];
         var plugins = api.plugins || [];
-        for (var i = 0; i < plugins.length; i++) {
-            (function (plugin) {
-                var value = !!api.settings.plugins[plugin.id];
-                var hasSettings = plugin.settings && plugin.settings.length > 0;
-                rows.push(h(SwitchRow, {
-                    key: plugin.id,
-                    label: plugin.name,
-                    note: plugin.description,
-                    value: value,
-                    onSettings: hasSettings ? function () { openPluginSettings(plugin); } : undefined,
-                    onChange: function (next) {
-                        api.settings.plugins[plugin.id] = next;
-                        api.saveSettings();
-                        api.applyPlugin(plugin.id);
-                        rerender();
-                    }
-                }));
-            })(plugins[i]);
+        var categories = [
+            { id: "betterchudcord", title: "BetterChudcord" },
+            { id: "equicord", title: "Equicord" }
+        ];
+
+        var groups = [];
+        for (var c = 0; c < categories.length; c++) {
+            (function (category) {
+                var list = [];
+                for (var i = 0; i < plugins.length; i++) {
+                    var plugin = plugins[i];
+                    if ((plugin.category || "betterchudcord") === category.id) list.push(plugin);
+                }
+                if (!list.length) return;
+                list.sort(function (a, b) {
+                    var sa = a.status === "ported" ? 0 : 1;
+                    var sb = b.status === "ported" ? 0 : 1;
+                    if (sa !== sb) return sa - sb;
+                    return String(a.name).localeCompare(String(b.name));
+                });
+                var rows = [];
+                for (var j = 0; j < list.length; j++) {
+                    (function (plugin) {
+                        var disabled = plugin.status === "unported";
+                        var note = disabled
+                            ? "Not ported yet — Equicord source patches require a mobile runtime port."
+                            : (plugin.description || "");
+                        var hasSettings = plugin.settings && plugin.settings.length > 0;
+                        rows.push(h(SwitchRow, {
+                            key: plugin.id,
+                            label: plugin.name,
+                            subLabel: note,
+                            value: !!api.settings.plugins[plugin.id],
+                            disabled: disabled,
+                            onSettings: hasSettings ? function () { openPluginSettings(plugin); } : undefined,
+                            onChange: function (next) {
+                                if (disabled) return;
+                                api.settings.plugins[plugin.id] = next;
+                                api.saveSettings();
+                                api.applyPlugin(plugin.id);
+                                rerender();
+                            }
+                        }));
+                    })(list[j]);
+                }
+                groups.push(h(TableRowGroup || View, {
+                    key: category.id,
+                    title: category.title + " (" + list.length + ")"
+                }, rows));
+            })(categories[c]);
         }
 
-        return h(ScrollView, {
-            style: { flex: 1, backgroundColor: colors.bg },
-            contentContainerStyle: { padding: 16 }
-        },
-            h(View, {
-                style: {
-                    backgroundColor: colors.card,
-                    borderRadius: 10,
-                    paddingHorizontal: 14
-                }
-            }, rows),
-            h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 12 } }, "Ported Equicord-style plugins. External plugins can be listed in settings.json under externalPlugins.")
+        return h(ScrollView, { style: { flex: 1 } },
+            h(View, { style: { paddingVertical: 24, paddingHorizontal: 12 } },
+                groups
+            )
         );
     }
 
@@ -446,20 +396,6 @@ export function patchSettingsUI(api) {
         return h(SettingsPage, null);
     }
 
-    function openPage(title, component) {
-        var navigation = navRefModule.getRootNavigationRef();
-        if (!navigation || typeof navigation.navigate !== "function") {
-            warn("settings UI: root navigation is unavailable");
-            return;
-        }
-        navigation.navigate("BETTERCHUDCORD_CUSTOM_PAGE", {
-            title: title,
-            render: function () {
-                return h(component, null);
-            }
-        });
-    }
-
     function openPluginSettings(plugin) {
         var navigation = navRefModule.getRootNavigationRef();
         if (!navigation || typeof navigation.navigate !== "function") {
@@ -470,6 +406,20 @@ export function patchSettingsUI(api) {
             title: plugin.name,
             render: function () {
                 return h(PluginSettingsPage, { plugin: plugin });
+            }
+        });
+    }
+
+    function openPage(title, component) {
+        var navigation = navRefModule.getRootNavigationRef();
+        if (!navigation || typeof navigation.navigate !== "function") {
+            warn("settings UI: root navigation is unavailable");
+            return;
+        }
+        navigation.navigate("BETTERCHUDCORD_CUSTOM_PAGE", {
+            title: title,
+            render: function () {
+                return h(component, null);
             }
         });
     }
@@ -488,7 +438,7 @@ export function patchSettingsUI(api) {
             type: "pressable",
             useTitle: function () { return "Settings"; },
             title: function () { return "Settings"; },
-            IconComponent: function () { return null; },
+            IconComponent: function () { return TableRowIcon ? h(TableRowIcon, { source: undefined }) : null; },
             onPress: function () { openPage("Settings", SettingsPage); },
             withArrow: true
         },
@@ -496,7 +446,7 @@ export function patchSettingsUI(api) {
             type: "pressable",
             useTitle: function () { return "Plugins"; },
             title: function () { return "Plugins"; },
-            IconComponent: function () { return null; },
+            IconComponent: function () { return TableRowIcon ? h(TableRowIcon, { source: undefined }) : null; },
             onPress: function () { openPage("Plugins", PluginsPage); },
             withArrow: true
         }
@@ -564,6 +514,6 @@ export function patchSettingsUI(api) {
     };
 
     patched = true;
-    log("settings UI patched (Settings + Plugins)");
+    log("settings UI patched (native Discord components)");
     return true;
 }

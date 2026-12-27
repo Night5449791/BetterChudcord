@@ -12,12 +12,12 @@ Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
 - **AMOLED Theme** (experimental): best-effort pure-black dark theme built from the `SemanticColor` module; skipped if the module is not available.
 - **Animation Speed**: native hooks on `ValueAnimator.setDuration` and `Animation.setDuration`, scaled from the setting.
 - **BetterChudcord settings page**: injects a BetterChudcord section with two rows, **Settings** (core options) and **Plugins**.
-- **Plugins tab**: built-in Equicord-inspired plugins with live toggles and per-plugin settings (gear button):
-  - **FakeNitro**: bypasses Nitro checks (`canUseClientThemes`, `canUsePremiumAppIcons`, `canUseCustomStickersEverywhere`, `canUseEmojisEverywhere`, `canUseAnimatedEmojis`, `canStreamQuality`, `canUseHighVideoUploadQuality`, soundboard, etc.) and converts unusable custom emoji markdown in outgoing `sendMessage`/`editMessage` content into CDN links. Has its own settings page for emoji/sticker bypass, sizes, hyperlinks, and stream-quality bypass.
-  - **Don't Round My Timestamps**: rounds relative timestamps down via `moment.relativeTimeRounding`.
-  - **Hide Typing Indicator**: makes `getTypingUsers` return an empty map.
-  - **Platform Spoof (iOS)**: makes Discord's platform module report `ios`.
-  - **Hide Friend Request Badge**: returns `0` from `getPendingCount`.
+- **Plugins tab**: split into **BetterChudcord** and **Equicord** categories.
+  - BetterChudcord: mobile-specific plugins (Hide Typing Indicator, Platform Spoof (iOS), Hide Friend Request Badge).
+  - Equicord: ported plugins first (FakeNitro, Don't Round My Timestamps, Unindent), followed by the full generated Equicord plugin catalog with metadata and settings definitions. Unported catalog entries are shown disabled with a "Not ported yet" note until a mobile runtime port exists.
+  - FakeNitro bypasses Nitro checks (`canUseClientThemes`, `canUsePremiumAppIcons`, `canUseCustomStickersEverywhere`, `canUseEmojisEverywhere`, `canUseAnimatedEmojis`, `canStreamQuality`, `canUseHighVideoUploadQuality`, soundboard, etc.) and converts unusable custom emoji markdown in outgoing `sendMessage`/`editMessage` content into CDN links. Has its own settings page.
+  - Unindent trims leading indentation from codeblocks in outgoing send/edit content.
+  - Don't Round My Timestamps rounds relative timestamps down via `moment.relativeTimeRounding`.
 - **External plugins**: loads small JS plugin files from Discord's files directory, including CommonJS bundles written against an Equicord-compatible API (`definePlugin`, `definePluginSettings`, webpack finders, `@webpack/common`, `@api/Settings`, `@api/MessageEvents`, `@utils/*`).
 - **Equicord compatibility layer**: `betterchudcord.equicord` / `require("@webpack")` / `require("@api/Settings")` / `require("@webpack/common")` etc. See below.
 
@@ -82,7 +82,8 @@ Defaults:
     "noTypingIndicator": false,
     "platformSpoof": false,
     "noPendingCount": false,
-    "fakeNitro": false
+    "fakeNitro": false,
+    "unindent": false
   },
   "pluginSettings": {
     "fakeNitro": {
