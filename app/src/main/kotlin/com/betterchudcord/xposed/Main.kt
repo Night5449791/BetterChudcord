@@ -127,7 +127,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
             hookFactory(
                 loaderClass,
                 "createAssetLoader",
-                arrayOf<Class<*>>(Context::class.java, String::class.java, Boolean::class.javaPrimitiveType),
+                arrayOf<Class<*>>(Context::class.java, String::class.java, Boolean::class.javaPrimitiveType!!),
             ) { hookLoaderInstance(it.result) }
 
             // createFileLoader(String)
@@ -139,7 +139,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
             hookFactory(
                 loaderClass,
                 "createFileLoader",
-                arrayOf<Class<*>>(String::class.java, String::class.java, Boolean::class.javaPrimitiveType),
+                arrayOf<Class<*>>(String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!),
             ) { hookLoaderInstance(it.result) }
 
             // createCachedBundleFromNetworkLoader(String, String)
