@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
 
+    private var modulePath: String? = null
+
     private companion object {
         const val TAG = "BetterChudcord"
         const val TARGET_PACKAGE = "com.discord"
