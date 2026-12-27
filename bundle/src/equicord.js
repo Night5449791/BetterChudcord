@@ -821,6 +821,7 @@ var miscModule = {
 
 var typesModule = {
     definePlugin: definePlugin,
+    definePluginSettings: definePluginSettings,
     makeRange: makeRange,
     PluginTags: PluginTags,
     OptionType: OptionType,

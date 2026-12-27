@@ -8,7 +8,8 @@
 // imports from @webpack, @api/*, @utils/* unresolved/external so the compat
 // require() below can resolve them.
 
-const { definePlugin, definePluginSettings, OptionType } = require("@utils/types");
+const { definePlugin, OptionType } = require("@utils/types");
+const { definePluginSettings } = require("@api/Settings");
 const { findByProps } = require("@webpack");
 
 const settings = definePluginSettings({
