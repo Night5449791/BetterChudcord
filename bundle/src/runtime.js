@@ -15,6 +15,17 @@ import {
 import { before, after, instead } from "./patcher.js";
 import { getNativeModule, readFileText, writeFileText, documentsDir } from "./native.js";
 import { patchSettingsUI } from "./ui/settings.js";
+import {
+    equicord,
+    OptionType,
+    createCompatRequire,
+    addMessagePreSendListener,
+    removeMessagePreSendListener,
+    addMessagePreEditListener,
+    removeMessagePreEditListener,
+    dispatchPreSend,
+    dispatchPreEdit
+} from "./equicord.js";
 
 var initialized = false;
 var externalInstances = [];
@@ -221,6 +232,40 @@ function loadExternalPlugins(api) {
                     warn("external plugin file is missing: " + path);
                     return;
                 }
+
+                var looksEquicord = /\b(module\.exports|exports\.|definePlugin|definePluginSettings|require\s*\()/.test(source);
+                if (looksEquicord) {
+                    try {
+                        var module = { exports: {} };
+                        var requireFn = createCompatRequire();
+                        var fn = new Function(
+                            "require", "module", "exports", "betterchudcord", "definePlugin", "definePluginSettings",
+                            source
+                        );
+                        fn(requireFn, module, module.exports, api, equicord.definePlugin, equicord.definePluginSettings);
+                        var exported = module.exports;
+                        if (exported && exported.__esModule && exported.default) exported = exported.default;
+                        if (exported && !exported.name && exported.default && exported.default.name) exported = exported.default;
+                        if (exported && exported.name && exported.description) {
+                            registerEquicordPlugin(exported);
+                            log("loaded Equicord plugin: " + exported.name);
+                            return;
+                        }
+                        if (typeof exported === "function") {
+                            var maybePlugin = exported(api);
+                            if (maybePlugin && maybePlugin.name && maybePlugin.description) {
+                                registerEquicordPlugin(maybePlugin);
+                                log("loaded Equicord plugin: " + maybePlugin.name);
+                                return;
+                            }
+                        }
+                        warn("external plugin did not export a plugin: " + file);
+                    } catch (e) {
+                        warn("Equicord plugin load failed (bundle it to CommonJS): " + file, e);
+                    }
+                    return;
+                }
+
                 var factory = (0, eval)("(function(betterchudcord){\n" + source + "\n})");
                 var result = factory(api);
                 var instance = typeof result === "function" ? result() : result;
@@ -245,6 +290,10 @@ function createApi() {
         },
         applySetting: applySetting,
         applyPlugin: applyPlugin,
+        registerEquicordPlugin: registerEquicordPlugin,
+        equicord: equicord,
+        definePlugin: equicord.definePlugin,
+        definePluginSettings: equicord.definePluginSettings,
         plugins: builtinPlugins,
         metro: {
             findByProps: findByProps,
@@ -401,6 +450,28 @@ function applyFakeNitroMessageHook(target) {
             wrapMethod(target, name, function (original) {
                 return function () {
                     var args = Array.prototype.slice.call(arguments);
+                    try {
+                        var channelId = "";
+                        var messageId = "";
+                        for (var a = 0; a < args.length; a++) {
+                            if (typeof args[a] === "string") {
+                                if (!channelId) channelId = args[a];
+                                else if (!messageId) messageId = args[a];
+                            }
+                        }
+                        for (var j = 0; j < args.length; j++) {
+                            var arg = args[j];
+                            if (!arg || typeof arg !== "object" || typeof arg.content !== "string") continue;
+                            if (name === "sendMessage") {
+                                dispatchPreSend(channelId, arg, arg, { content: arg.content });
+                            } else {
+                                dispatchPreEdit(channelId, messageId, arg);
+                            }
+                            break;
+                        }
+                    } catch (e) {
+                        warn("message event dispatch failed", e);
+                    }
                     if (fakeNitroEnabled()) {
                         try { transformSendArgs(args); } catch (e) {}
                     }
@@ -459,6 +530,174 @@ function applyPlugin(id) {
     if (id === "dontRoundMyTimestamps") {
         applyDontRoundMyTimestamps(!!settings.plugins.dontRoundMyTimestamps);
     }
+    var plugin = equicordPlugins[id];
+    if (plugin) {
+        if (settings.plugins[id]) startEquicordPlugin(plugin);
+        else stopEquicordPlugin(plugin);
+    }
+}
+
+var equicordPlugins = {};
+
+function convertEquicordSettings(defined) {
+    if (!defined || !defined.def) return [];
+    var result = [];
+    var def = defined.def;
+    for (var key in def) {
+        var d = def[key];
+        if (!d) continue;
+        var label = d.displayName || key;
+        var note = d.description || "";
+        if (d.type === OptionType.BOOLEAN) {
+            result.push({ key: key, type: "boolean", label: label, description: note });
+        } else if (d.type === OptionType.SELECT && d.options) {
+            result.push({
+                key: key, type: "select", label: label, description: note,
+                options: d.options.map(function (option) {
+                    return { label: option.label, value: option.value };
+                })
+            });
+        } else if (d.type === OptionType.STRING) {
+            result.push({ key: key, type: "string", label: label, description: note, defaultValue: d.default || "" });
+        } else if (d.type === OptionType.NUMBER || d.type === OptionType.SLIDER) {
+            result.push({
+                key: key, type: "number", label: label, description: note,
+                min: d.min, max: d.max, defaultValue: d.default
+            });
+        }
+    }
+    return result;
+}
+
+function ensureEquicordSettings(plugin) {
+    var defined = plugin.settings;
+    if (!defined || !defined.def) return;
+    defined.pluginName = plugin.name;
+    if (!settings.pluginSettings) settings.pluginSettings = {};
+    if (!settings.pluginSettings[plugin.name]) settings.pluginSettings[plugin.name] = {};
+    var target = settings.pluginSettings[plugin.name];
+    var def = defined.def;
+    for (var key in def) {
+        if (target[key] !== undefined) continue;
+        var d = def[key];
+        if (!d) continue;
+        if (Object.prototype.hasOwnProperty.call(d, "default")) {
+            target[key] = d.default;
+        } else if (d.type === OptionType.SELECT && d.options && d.options.length) {
+            var chosen = d.options[0];
+            for (var i = 0; i < d.options.length; i++) {
+                if (d.options[i].default) {
+                    chosen = d.options[i];
+                    break;
+                }
+            }
+            target[key] = chosen.value;
+        } else if (d.type === OptionType.BOOLEAN) {
+            target[key] = false;
+        } else if (d.type === OptionType.STRING) {
+            target[key] = "";
+        } else if (d.type === OptionType.NUMBER || d.type === OptionType.SLIDER) {
+            target[key] = typeof d.min === "number" ? d.min : 0;
+        }
+    }
+}
+
+function subscribePluginFlux(plugin) {
+    if (!plugin.flux) return;
+    var dispatcher = findByProps("subscribe", "dispatch", "unsubscribe");
+    if (!dispatcher || typeof dispatcher.subscribe !== "function") {
+        warn("FluxDispatcher not found; flux events for " + plugin.name + " are unavailable");
+        return;
+    }
+    plugin.__bcFluxSubscriptions = [];
+    for (var event in plugin.flux) {
+        (function (eventName) {
+            var handler = function () {
+                try {
+                    var result = plugin.flux[eventName].apply(plugin, arguments);
+                    if (result && typeof result.catch === "function") {
+                        result.catch(function (e) { warn(plugin.name + " flux handler failed", e); });
+                    }
+                } catch (e) {
+                    warn(plugin.name + " flux handler failed", e);
+                }
+            };
+            try {
+                dispatcher.subscribe(eventName, handler);
+                plugin.__bcFluxSubscriptions.push([eventName, handler]);
+            } catch (e) {
+                warn("failed to subscribe " + plugin.name + " to " + eventName, e);
+            }
+        })(event);
+    }
+}
+
+function unsubscribePluginFlux(plugin) {
+    if (!plugin.__bcFluxSubscriptions) return;
+    var dispatcher = findByProps("subscribe", "dispatch", "unsubscribe");
+    if (dispatcher && typeof dispatcher.unsubscribe === "function") {
+        for (var i = 0; i < plugin.__bcFluxSubscriptions.length; i++) {
+            try {
+                dispatcher.unsubscribe(plugin.__bcFluxSubscriptions[i][0], plugin.__bcFluxSubscriptions[i][1]);
+            } catch (e) {}
+        }
+    }
+    plugin.__bcFluxSubscriptions = null;
+}
+
+function startEquicordPlugin(plugin) {
+    if (!plugin || plugin.started) return;
+    plugin.started = true;
+    try {
+        if (typeof plugin.onBeforeMessageSend === "function") {
+            plugin.__bcPreSend = addMessagePreSendListener(plugin.onBeforeMessageSend.bind(plugin));
+        }
+        if (typeof plugin.onBeforeMessageEdit === "function") {
+            plugin.__bcPreEdit = addMessagePreEditListener(plugin.onBeforeMessageEdit.bind(plugin));
+        }
+        subscribePluginFlux(plugin);
+        if (typeof plugin.start === "function") plugin.start();
+    } catch (e) {
+        warn("Equicord plugin " + plugin.name + " start failed", e);
+    }
+}
+
+function stopEquicordPlugin(plugin) {
+    if (!plugin || !plugin.started) return;
+    try {
+        if (plugin.__bcPreSend) removeMessagePreSendListener(plugin.__bcPreSend);
+        if (plugin.__bcPreEdit) removeMessagePreEditListener(plugin.__bcPreEdit);
+        plugin.__bcPreSend = null;
+        plugin.__bcPreEdit = null;
+        unsubscribePluginFlux(plugin);
+        if (typeof plugin.stop === "function") plugin.stop();
+    } catch (e) {
+        warn("Equicord plugin " + plugin.name + " stop failed", e);
+    }
+    plugin.started = false;
+}
+
+function registerEquicordPlugin(plugin) {
+    if (!plugin || !plugin.name || equicordPlugins[plugin.name]) return;
+    var id = plugin.name;
+    equicordPlugins[id] = plugin;
+    ensureEquicordSettings(plugin);
+    if (!Object.prototype.hasOwnProperty.call(settings.plugins, id)) {
+        settings.plugins[id] = !!(plugin.enabledByDefault || plugin.required);
+    }
+    builtinPlugins.push({
+        id: id,
+        name: id,
+        description: plugin.description || "",
+        defaultEnabled: !!(plugin.enabledByDefault || plugin.required),
+        settings: convertEquicordSettings(plugin.settings),
+        equicord: true
+    });
+    if (plugin.patches && plugin.patches.length) {
+        warn("Equicord plugin " + id + " declares source patches; translate them to runtime hooks (start/patcher) on mobile");
+    }
+    if (settings.plugins[id]) startEquicordPlugin(plugin);
+    try { saveSettings(); } catch (e) {}
 }
 
 function initPluginPatches() {

@@ -51,18 +51,19 @@ function merge(raw) {
         if (!isNaN(speed) && speed > 0) settings.animationSpeed = speed;
     }
     if (Object.prototype.hasOwnProperty.call(raw, "plugins") && raw.plugins && typeof raw.plugins === "object") {
-        for (var pluginId in settings.plugins) {
+        for (var pluginId in raw.plugins) {
             if (Object.prototype.hasOwnProperty.call(raw.plugins, pluginId)) {
                 settings.plugins[pluginId] = !!raw.plugins[pluginId];
             }
         }
     }
     if (Object.prototype.hasOwnProperty.call(raw, "pluginSettings") && raw.pluginSettings && typeof raw.pluginSettings === "object") {
-        for (var pluginId in settings.pluginSettings) {
+        for (var pluginId in raw.pluginSettings) {
             var source = raw.pluginSettings[pluginId];
+            if (!source || typeof source !== "object") continue;
+            if (!settings.pluginSettings[pluginId]) settings.pluginSettings[pluginId] = {};
             var target = settings.pluginSettings[pluginId];
-            if (!source || typeof source !== "object" || !target) continue;
-            for (var key in target) {
+            for (var key in source) {
                 if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
                 if (typeof target[key] === "boolean") {
                     target[key] = !!source[key];
@@ -71,6 +72,8 @@ function merge(raw) {
                     if (!isNaN(num)) target[key] = num;
                 } else if (typeof target[key] === "string") {
                     target[key] = String(source[key]);
+                } else {
+                    target[key] = source[key];
                 }
             }
         }

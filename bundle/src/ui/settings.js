@@ -291,6 +291,46 @@ export function patchSettingsUI(api) {
                         value: values[def.key],
                         onChange: function (next) { update(def.key, next); }
                     }));
+                } else if (def.type === "number") {
+                    var numericInput = null;
+                    if (RN.TextInput) {
+                        numericInput = h(RN.TextInput, {
+                            value: String(values[def.key] === undefined ? "" : values[def.key]),
+                            keyboardType: "numeric",
+                            onChangeText: function (next) {
+                                var parsed = Number(next);
+                                if (!isNaN(parsed)) {
+                                    values[def.key] = parsed;
+                                    api.saveSettings();
+                                    api.applyPlugin(plugin.id);
+                                }
+                            },
+                            style: {
+                                marginTop: 8,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                color: colors.text,
+                                backgroundColor: colors.bg
+                            }
+                        });
+                    } else {
+                        numericInput = h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 4 } }, String(values[def.key] || ""));
+                    }
+                    rows.push(h(View, {
+                        key: def.key,
+                        style: {
+                            paddingVertical: 12,
+                            borderBottomWidth: 1,
+                            borderBottomColor: colors.border
+                        }
+                    },
+                        h(Text, { style: { color: colors.text, fontSize: 16 } }, def.label),
+                        def.description ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2 } }, def.description) : null,
+                        numericInput
+                    ));
                 } else if (def.type === "string") {
                     var input = null;
                     if (RN.TextInput) {

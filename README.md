@@ -18,7 +18,8 @@ Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
   - **Hide Typing Indicator**: makes `getTypingUsers` return an empty map.
   - **Platform Spoof (iOS)**: makes Discord's platform module report `ios`.
   - **Hide Friend Request Badge**: returns `0` from `getPendingCount`.
-- **External plugins**: loads small JS plugin files from Discord's files directory.
+- **External plugins**: loads small JS plugin files from Discord's files directory, including CommonJS bundles written against an Equicord-compatible API (`definePlugin`, `definePluginSettings`, webpack finders, `@webpack/common`, `@api/Settings`, `@api/MessageEvents`, `@utils/*`).
+- **Equicord compatibility layer**: `betterchudcord.equicord` / `require("@webpack")` / `require("@api/Settings")` / `require("@webpack/common")` etc. See below.
 
 ## Project layout
 
@@ -135,6 +136,61 @@ Injected `betterchudcord` API:
 - `betterchudcord.settings`, `saveSettings()`, `applySetting(key)`
 - `betterchudcord.native`: `getNativeModule`, `readFileText`, `writeFileText`, `documentsDir`
 - `betterchudcord.log`, `betterchudcord.warn`
+- `betterchudcord.equicord`: Equicord-compatible API (see below)
+
+## Equicord-compatible plugin API
+
+External plugin files can be CommonJS modules using the Equicord plugin shape. The loader provides a `require()` that resolves these virtual modules:
+
+- `@webpack`: `find`, `findAll`, `findByProps`, `findByPropsLazy`, `findByCode`, `findByCodeLazy`, `findStore`, `findStoreLazy`, `findComponentByCode`, `findComponentLazy`, `mapMangledModule`, `mapMangledModuleLazy`, `waitFor`, `waitForStore`, `onceReady`, `proxyLazy`, `filters` (`byProps`, `byCode`, `byStoreName`, `componentByCode`), `common`
+- `@webpack/common`: `Flux`, `FluxDispatcher`, `React`, `moment`, `useStateFromStores`, store proxies (`UserStore`, `ChannelStore`, `GuildStore`, `GuildMemberStore`, `MessageStore`, `SelectedChannelStore`, `TypingStore`, `EmojiStore`, `StickersStore`, `PermissionStore`, etc.), `IconUtils`, `PermissionsBits`, `DraftType`, `StickerFormatType`, `UploadHandler`, `openModal`, `showToast`, ...
+- `@api/Settings`: `definePluginSettings`, `Settings`, `SettingsStore`, `useSettings`
+- `@api/MessageEvents`: pre-send / pre-edit listeners (`addMessagePreSendListener`, `addMessagePreEditListener`, ...)
+- `@api/PluginManager`: `isPluginEnabled`, `isPluginRequired`, ...
+- `@utils/types`: `definePlugin`, `makeRange`, `OptionType`, `StartAt`, `ReporterTestable`, `PluginTags`
+- `@utils/Logger`: `Logger`
+- `@utils/constants`: `Devs`, `EquicordDevs` (placeholder author objects)
+- `@utils/lazy`: `proxyLazy`, `makeLazy`, `lazyDestructure`
+- `@utils/misc`: `classes`, `parseUrl`, `sleep`, `escapeRegExp`, `isValidHttpUrl`, ...
+- `@utils/react`, `@utils/discord`: small helper sets
+- Unknown `@api/*`, `@utils/*`, `@components/*`, `@webpack/*` imports resolve to warning stubs so plugins can at least load.
+
+Plugin definition example:
+
+```js
+const { definePlugin, definePluginSettings, OptionType } = require("@utils/types");
+const { findByProps } = require("@webpack");
+
+const settings = definePluginSettings({
+    flag: { type: OptionType.BOOLEAN, description: "Example toggle", default: true },
+    mode: {
+        type: OptionType.SELECT,
+        description: "Example select",
+        options: [{ label: "A", value: "a", default: true }, { label: "B", value: "b" }]
+    }
+});
+
+module.exports = definePlugin({
+    name: "MyPlugin",
+    description: "Ported from Equicord",
+    settings,
+    start() {
+        const platform = findByProps("getPlatform");
+        betterchudcord.log("started", !!platform, settings.store.flag);
+    },
+    stop() {}
+});
+```
+
+Plugin settings are stored under `pluginSettings[<plugin name>]` in `settings.json`, and the Plugins tab automatically shows a gear button for plugins with settings.
+
+### Porting caveats
+
+- Equicord `patches` are regex replacements against Discord's JavaScript source. Discord Android ships Hermes bytecode, so source patches cannot be applied. Translate those patches to runtime hooks in `start()` using `@webpack` finders and `betterchudcord.patcher` (`before` / `after` / `instead`), or to `onBeforeMessageSend` / `onBeforeMessageEdit` + `@api/MessageEvents`.
+- Desktop-only APIs (DOM, CSS stylesheets, context menus, chat bar buttons, profile decorations, native Electron/IPC) are stubs on mobile.
+- `onBeforeMessageSend` / `onBeforeMessageEdit` listeners run synchronously in the current mobile send/edit hooks; async listeners returning a Promise are not awaited before sending.
+- Raw Equicord `.tsx` sources are not evaluated directly. Bundle them to CommonJS first (e.g. `esbuild --bundle --format=cjs --platform=neutral`), keeping `@webpack`, `@api/*`, `@utils/*` external so the compat `require()` can resolve them.
+- `Devs` / `EquicordDevs` are placeholder author objects (name + id 0) for display; they do not contain the real author IDs.
 
 ## How injection works
 

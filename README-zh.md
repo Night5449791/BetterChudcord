@@ -18,7 +18,8 @@
   - **Hide Typing Indicator**：让 `getTypingUsers` 返回空对象。
   - **Platform Spoof (iOS)**：让 Discord 平台模块返回 `ios`。
   - **Hide Friend Request Badge**：让 `getPendingCount` 返回 `0`。
-- **外部插件**：支持从 Discord 文件目录加载简单 JS 插件。
+- **外部插件**：支持从 Discord 文件目录加载简单 JS 插件，也支持按 Equicord 兼容 API 编写的 CommonJS 插件（`definePlugin`、`definePluginSettings`、webpack finder、`@webpack/common`、`@api/Settings`、`@api/MessageEvents`、`@utils/*`）。
+- **Equicord 兼容层**：`betterchudcord.equicord` / `require("@webpack")` / `require("@api/Settings")` / `require("@webpack/common")` 等，见下文。
 
 ## 目录结构
 
@@ -135,6 +136,61 @@ return {
 - `betterchudcord.settings`, `saveSettings()`, `applySetting(key)`
 - `betterchudcord.native`: `getNativeModule`, `readFileText`, `writeFileText`, `documentsDir`
 - `betterchudcord.log`, `betterchudcord.warn`
+- `betterchudcord.equicord`: Equicord 兼容 API（见下文）
+
+## Equicord 兼容插件 API
+
+外部插件文件可以是 CommonJS 模块，使用 Equicord 插件结构。加载器提供 `require()`，可解析以下虚拟模块：
+
+- `@webpack`：`find`、`findAll`、`findByProps`、`findByPropsLazy`、`findByCode`、`findByCodeLazy`、`findStore`、`findStoreLazy`、`findComponentByCode`、`findComponentLazy`、`mapMangledModule`、`mapMangledModuleLazy`、`waitFor`、`waitForStore`、`onceReady`、`proxyLazy`、`filters`（`byProps`、`byCode`、`byStoreName`、`componentByCode`）、`common`
+- `@webpack/common`：`Flux`、`FluxDispatcher`、`React`、`moment`、`useStateFromStores`、store 代理（`UserStore`、`ChannelStore`、`GuildStore`、`GuildMemberStore`、`MessageStore`、`SelectedChannelStore`、`TypingStore`、`EmojiStore`、`StickersStore`、`PermissionStore` 等）、`IconUtils`、`PermissionsBits`、`DraftType`、`StickerFormatType`、`UploadHandler`、`openModal`、`showToast` 等
+- `@api/Settings`：`definePluginSettings`、`Settings`、`SettingsStore`、`useSettings`
+- `@api/MessageEvents`：发送前/编辑前监听（`addMessagePreSendListener`、`addMessagePreEditListener` 等）
+- `@api/PluginManager`：`isPluginEnabled`、`isPluginRequired` 等
+- `@utils/types`：`definePlugin`、`makeRange`、`OptionType`、`StartAt`、`ReporterTestable`、`PluginTags`
+- `@utils/Logger`：`Logger`
+- `@utils/constants`：`Devs`、`EquicordDevs`（占位作者对象）
+- `@utils/lazy`：`proxyLazy`、`makeLazy`、`lazyDestructure`
+- `@utils/misc`：`classes`、`parseUrl`、`sleep`、`escapeRegExp`、`isValidHttpUrl` 等
+- `@utils/react`、`@utils/discord`：少量辅助函数
+- 未实现的 `@api/*`、`@utils/*`、`@components/*`、`@webpack/*` 会解析为带警告日志的 stub，保证插件至少能加载。
+
+插件定义示例：
+
+```js
+const { definePlugin, definePluginSettings, OptionType } = require("@utils/types");
+const { findByProps } = require("@webpack");
+
+const settings = definePluginSettings({
+    flag: { type: OptionType.BOOLEAN, description: "示例开关", default: true },
+    mode: {
+        type: OptionType.SELECT,
+        description: "示例选择",
+        options: [{ label: "A", value: "a", default: true }, { label: "B", value: "b" }]
+    }
+});
+
+module.exports = definePlugin({
+    name: "MyPlugin",
+    description: "Ported from Equicord",
+    settings,
+    start() {
+        const platform = findByProps("getPlatform");
+        betterchudcord.log("started", !!platform, settings.store.flag);
+    },
+    stop() {}
+});
+```
+
+插件设置保存在 `settings.json` 的 `pluginSettings[<插件名>]`，Plugins 标签页会自动为有设置的插件显示齿轮按钮。
+
+### 移植注意
+
+- Equicord 的 `patches` 是对 Discord JS 源码做正则替换；Discord Android 运行的是 Hermes 字节码，无法应用源码 patch。需要把 patch 翻译成 `start()` 里的运行时 hook（用 `@webpack` finder + `betterchudcord.patcher` 的 `before`/`after`/`instead`），或者用 `onBeforeMessageSend` / `onBeforeMessageEdit` + `@api/MessageEvents`。
+- 桌面端 API（DOM、CSS 样式表、右键菜单、聊天栏按钮、资料装饰、Electron/IPC 等）在移动端是 stub。
+- `onBeforeMessageSend` / `onBeforeMessageEdit` 监听在当前移动端发送/编辑 hook 中同步执行；返回 Promise 的异步监听不会被等待。
+- 原始 Equicord `.tsx` 源码不能直接求值，需要先打包为 CommonJS（例如 `esbuild --bundle --format=cjs --platform=neutral`），并把 `@webpack`、`@api/*`、`@utils/*` 保持为 external，让兼容 `require()` 解析。
+- `Devs` / `EquicordDevs` 是占位作者对象（name + id 0），不包含真实作者 ID。
 
 ## 注入原理
 
