@@ -11,8 +11,8 @@ android {
         applicationId = "com.betterchudcord.xposed"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     buildTypes {
@@ -37,5 +37,4 @@ android {
 
 dependencies {
     compileOnly("de.robv.android.xposed:api:82")
-    implementation("org.luckypray:dexkit:2.3.0")
 }

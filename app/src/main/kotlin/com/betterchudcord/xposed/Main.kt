@@ -4,27 +4,43 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.XModuleResources
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.IXposedHookZygoteInit
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
+import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
-import org.luckypray.dexkit.DexKitBridge
-import org.luckypray.dexkit.wrap.DexMethod
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * LSPosed entry point. Runs inside the main Discord process, injects the BetterChudcord
- * Hermes bundle before Discord's own React Native bundle, and installs a few native tweaks.
+ * LSPosed entry point. Runs inside the main Discord process and injects the BetterChudcord
+ * Hermes bundle before Discord's own React Native bundle is loaded.
+ *
+ * Instead of relying on R8-obfuscated delegate class names, we hook the public React Native
+ * JSBundleLoader factory methods. The returned loader object is asked to load our asset first,
+ * then the original loadScript() call loads Discord's bundle.
  */
 class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private var modulePath: String? = null
 
+    @Volatile
+    private var appContext: Context? = null
+
+    private val hookedLoaderClasses: MutableSet<Class<*>> =
+        Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
+
     private companion object {
         const val TAG = "BetterChudcord"
         const val TARGET_PACKAGE = "com.discord"
         const val BUNDLE_ASSET = "assets://betterchudcord.bundle"
+        const val DELEGATE_CLASS = "com.facebook.react.bridge.JSBundleLoaderDelegate"
+        const val LOADER_CLASS = "com.facebook.react.bridge.JSBundleLoader"
     }
 
     override fun initZygote(startupParam: IXposedHookZygoteInit.StartupParam) {
@@ -46,7 +62,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
         XposedBridge.log("$TAG: loading in ${lpparam.processName}")
 
         hookContext()
-        hookScriptLoader(lpparam, path)
+        hookScriptLoader(lpparam.classLoader, path)
         NativeTweaks.install(lpparam.classLoader)
     }
 
@@ -57,118 +73,139 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
             XposedBridge.hookMethod(attach, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val ctx = param.args.firstOrNull() as? Context ?: return
+                    appContext = ctx.applicationContext ?: ctx
                     runCatching { NativeSettings.filesDir = ctx.filesDir }
                 }
             })
         }.onFailure { XposedBridge.log("$TAG: context hook failed: $it") }
     }
 
-    private fun hookScriptLoader(lpparam: XC_LoadPackage.LoadPackageParam, path: String) {
-        val loaderClass = findLoaderClass(lpparam.classLoader) ?: run {
-            XposedBridge.log("$TAG: JSBundleLoaderDelegate implementation not found")
-            return
-        }
-
-        val loadFromAssets = runCatching {
-            loaderClass.getDeclaredMethod(
-                "loadScriptFromAssets",
-                AssetManager::class.java,
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-            ).apply { isAccessible = true }
-        }.getOrNull()
-
-        val loadFromFile = runCatching {
-            loaderClass.getDeclaredMethod(
-                "loadScriptFromFile",
-                String::class.java,
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-            ).apply { isAccessible = true }
-        }.getOrNull()
-
-        if (loadFromAssets == null) {
-            XposedBridge.log("$TAG: loadScriptFromAssets missing on ${loaderClass.name}")
-            return
-        }
-
-        val moduleResources by lazy { XModuleResources.createInstance(path, null) }
+    private fun hookScriptLoader(classLoader: ClassLoader, path: String) {
+        val resources by lazy { XModuleResources.createInstance(path, null) }
         val injected = AtomicBoolean(false)
+        val delegateClass = runCatching { classLoader.loadClass(DELEGATE_CLASS) }.getOrNull()
 
-        val hook = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!injected.compareAndSet(false, true)) return
-                try {
-                    val sync = if (param.args.size > 2) param.args[2] else null
-                    XposedBridge.invokeOriginalMethod(
-                        loadFromAssets,
-                        param.thisObject,
-                        arrayOf(moduleResources.assets, BUNDLE_ASSET, sync),
-                    )
-                    XposedBridge.log("$TAG: injected JS bundle via ${loaderClass.name}")
-                } catch (t: Throwable) {
-                    XposedBridge.log("$TAG: JS bundle injection failed: $t")
-                }
-            }
-        }
-
-        runCatching { XposedBridge.hookMethod(loadFromAssets, hook) }
-            .onFailure { XposedBridge.log("$TAG: failed to hook loadScriptFromAssets: $it") }
-        loadFromFile?.let { method ->
-            runCatching { XposedBridge.hookMethod(method, hook) }
-                .onFailure { XposedBridge.log("$TAG: failed to hook loadScriptFromFile: $it") }
-        }
-        XposedBridge.log("$TAG: hooked React Native loader ${loaderClass.name}")
-    }
-
-    private fun findLoaderClass(classLoader: ClassLoader): Class<*>? {
-        val found = runCatching {
-            val bridge = DexKitBridge.create(classLoader, true)
+        fun inject(delegate: Any?) {
+            if (delegate == null) return
+            if (!injected.compareAndSet(false, true)) return
             try {
-                val methods = bridge.findMethod {
-                    matcher {
-                        declaredClass { addInterface("com.facebook.react.bridge.JSBundleLoaderDelegate") }
-                        name("loadScriptFromFile")
-                        addInvoke { declaredClass("com.facebook.react.runtime.ReactInstance") }
-                    }
-                }
-                methods.firstOrNull()?.let { data ->
-                    DexMethod(data.descriptor).getMethodInstance(classLoader).declaringClass
-                }
-            } finally {
-                bridge.close()
+                val method = delegate.javaClass.getMethod(
+                    "loadScriptFromAssets",
+                    AssetManager::class.java,
+                    String::class.java,
+                    Boolean::class.javaPrimitiveType,
+                )
+                method.invoke(delegate, resources.assets, BUNDLE_ASSET, true)
+                XposedBridge.log("$TAG: injected JS bundle via ${delegate.javaClass.name}")
+                showDebugToast("BetterChudcord JS injected")
+            } catch (t: Throwable) {
+                XposedBridge.log("$TAG: JS bundle injection failed: $t")
             }
-        }.onFailure { XposedBridge.log("$TAG: DexKit loader lookup failed: $it") }.getOrNull()
-
-        if (found != null) return found
-
-        val candidates = listOf(
-            "com.facebook.react.runtime.ReactInstance\$loadJSBundle\$1",
-            "com.facebook.react.runtime.ReactInstance\$1",
-            "com.facebook.react.bridge.CatalystInstanceImpl",
-            "org.chromium.net.j",
-        )
-        for (name in candidates) {
-            val cls = runCatching { classLoader.loadClass(name) }.getOrNull() ?: continue
-            if (hasLoaderMethods(cls)) return cls
         }
-        return null
+
+        fun hookLoaderInstance(loader: Any?) {
+            if (loader == null || delegateClass == null) return
+            val cls = loader.javaClass
+            if (!hookedLoaderClasses.add(cls)) return
+            runCatching {
+                val loadScript = cls.getMethod("loadScript", delegateClass)
+                XposedBridge.hookMethod(loadScript, object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        inject(param.args.firstOrNull())
+                    }
+                })
+                XposedBridge.log("$TAG: hooked ${cls.name}.loadScript")
+            }.onFailure {
+                hookedLoaderClasses.remove(cls)
+                XposedBridge.log("$TAG: failed to hook ${cls.name}.loadScript: $it")
+            }
+        }
+
+        val loaderClass = runCatching { classLoader.loadClass(LOADER_CLASS) }.getOrNull()
+        if (loaderClass != null) {
+            // createAssetLoader(Context, String, boolean)
+            hookFactory(
+                loaderClass,
+                "createAssetLoader",
+                arrayOf(Context::class.java, String::class.java, Boolean::class.javaPrimitiveType),
+            ) { hookLoaderInstance(it.result) }
+
+            // createFileLoader(String)
+            hookFactory(loaderClass, "createFileLoader", arrayOf(String::class.java)) {
+                hookLoaderInstance(it.result)
+            }
+
+            // createFileLoader(String, String, boolean)
+            hookFactory(
+                loaderClass,
+                "createFileLoader",
+                arrayOf(String::class.java, String::class.java, Boolean::class.javaPrimitiveType),
+            ) { hookLoaderInstance(it.result) }
+
+            // createCachedBundleFromNetworkLoader(String, String)
+            hookFactory(
+                loaderClass,
+                "createCachedBundleFromNetworkLoader",
+                arrayOf(String::class.java, String::class.java),
+            ) { hookLoaderInstance(it.result) }
+
+            // createCachedSplitBundleFromNetworkLoader(String, String)
+            hookFactory(
+                loaderClass,
+                "createCachedSplitBundleFromNetworkLoader",
+                arrayOf(String::class.java, String::class.java),
+            ) { hookLoaderInstance(it.result) }
+        } else {
+            XposedBridge.log("$TAG: $LOADER_CLASS not found, trying concrete loader classes")
+        }
+
+        // Fallback for builds where the public factory methods were removed/inlined.
+        val concreteLoaders = listOf(
+            "com.facebook.react.bridge.JSBundleLoader\$Companion\$createAssetLoader\$1",
+            "com.facebook.react.bridge.JSBundleLoader\$Companion\$createCachedBundleFromNetworkLoader\$1",
+            "com.facebook.react.bridge.JSBundleLoader\$Companion\$createCachedSplitBundleFromNetworkLoader\$1",
+            "com.facebook.react.bridge.JSBundleLoader\$Companion\$createFileLoader\$1",
+        )
+        for (name in concreteLoaders) {
+            val cls = runCatching { classLoader.loadClass(name) }.getOrNull() ?: continue
+            val delegate = delegateClass ?: continue
+            val loadScript = runCatching { cls.getMethod("loadScript", delegate) }.getOrNull() ?: continue
+            if (!hookedLoaderClasses.add(cls)) continue
+            XposedBridge.hookMethod(loadScript, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    inject(param.args.firstOrNull())
+                }
+            })
+            XposedBridge.log("$TAG: hooked fallback loader ${cls.name}")
+        }
     }
 
-    private fun hasLoaderMethods(cls: Class<*>): Boolean =
+    private fun hookFactory(
+        owner: Class<*>,
+        name: String,
+        params: Array<Class<*>>,
+        after: (XC_MethodHook.MethodHookParam) -> Unit,
+    ) {
+        val method = runCatching { owner.getDeclaredMethod(name, *params) }.getOrNull()
+        if (method == null) {
+            XposedBridge.log("$TAG: factory $name(${params.joinToString { it.simpleName }}) not found")
+            return
+        }
+        XposedBridge.hookMethod(method, object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                runCatching { after(param) }
+                    .onFailure { XposedBridge.log("$TAG: loader factory hook $name failed: $it") }
+            }
+        })
+    }
+
+    private fun showDebugToast(message: String) {
+        if (!BuildConfig.DEBUG) return
+        val ctx = appContext ?: return
         runCatching {
-            cls.getDeclaredMethod(
-                "loadScriptFromAssets",
-                AssetManager::class.java,
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-            )
-        }.isSuccess && runCatching {
-            cls.getDeclaredMethod(
-                "loadScriptFromFile",
-                String::class.java,
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-            )
-        }.isSuccess
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }
