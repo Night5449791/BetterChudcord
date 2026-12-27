@@ -754,32 +754,33 @@ var builtinPlugins = [
         defaultEnabled: false,
         category: "equicord",
         status: "ported",
+        tags: ["Emotes", "Appearance", "Customisation", "Chat"],
         settings: [
-            { key: "enableEmojiBypass", type: "boolean", label: "Enable Emoji Bypass", description: "Allow external and animated emojis without Nitro." },
+            { key: "enableEmojiBypass", type: "boolean", label: "Enable Emoji Bypass", description: "Allow external and animated emojis without Nitro.", defaultValue: true },
             {
-                key: "emojiSize", type: "select", label: "Emoji Size", description: "Size used when generating fake emoji links.",
+                key: "emojiSize", type: "select", label: "Emoji Size", description: "Size used when generating fake emoji links.", defaultValue: 48,
                 options: [
                     { label: "48px", value: 48 }, { label: "96px", value: 96 }, { label: "128px", value: 128 },
                     { label: "160px", value: 160 }, { label: "256px", value: 256 }
                 ]
             },
-            { key: "transformEmojis", type: "boolean", label: "Transform Emojis", description: "Convert unusable custom emoji markdown in outgoing messages into links." },
-            { key: "enableStickerBypass", type: "boolean", label: "Enable Sticker Bypass", description: "Allow using stickers and soundboards without Nitro." },
+            { key: "transformEmojis", type: "boolean", label: "Transform Emojis", description: "Convert unusable custom emoji markdown in outgoing messages into links.", defaultValue: true },
+            { key: "enableStickerBypass", type: "boolean", label: "Enable Sticker Bypass", description: "Allow using stickers and soundboards without Nitro.", defaultValue: true },
             {
-                key: "stickerSize", type: "select", label: "Sticker Size", description: "Size used when generating fake sticker links.",
+                key: "stickerSize", type: "select", label: "Sticker Size", description: "Size used when generating fake sticker links.", defaultValue: 160,
                 options: [
                     { label: "160px", value: 160 }, { label: "256px", value: 256 },
                     { label: "512px", value: 512 }
                 ]
             },
-            { key: "transformStickers", type: "boolean", label: "Transform Stickers", description: "Enable fake sticker transformations where supported." },
-            { key: "transformCompoundSentence", type: "boolean", label: "Transform Compound Sentences", description: "Transform fake emoji links in longer sentences." },
-            { key: "enableStreamQualityBypass", type: "boolean", label: "Stream Quality Bypass", description: "Allow high video upload quality and stream quality without Nitro." },
-            { key: "enableClipsBypass", type: "boolean", label: "Clips Bypass", description: "Enable the Clips bypass option (best-effort on mobile)." },
-            { key: "useEmojiHyperLinks", type: "boolean", label: "Use Emoji Hyperlinks", description: "Send fake emojis as markdown hyperlinks." },
-            { key: "useStickerHyperLinks", type: "boolean", label: "Use Sticker Hyperlinks", description: "Send fake stickers as markdown hyperlinks." },
-            { key: "hyperLinkText", type: "string", label: "Hyperlink Text", description: "Text used for fake emoji links. {{NAME}} is replaced with the emoji name." },
-            { key: "disableEmbedPermissionCheck", type: "boolean", label: "Disable Embed Permission Check", description: "Skip the embed permission confirmation for fake emoji links." }
+            { key: "transformStickers", type: "boolean", label: "Transform Stickers", description: "Enable fake sticker transformations where supported.", defaultValue: true },
+            { key: "transformCompoundSentence", type: "boolean", label: "Transform Compound Sentences", description: "Transform fake emoji links in longer sentences.", defaultValue: false },
+            { key: "enableStreamQualityBypass", type: "boolean", label: "Stream Quality Bypass", description: "Allow high video upload quality and stream quality without Nitro.", defaultValue: true },
+            { key: "enableClipsBypass", type: "boolean", label: "Clips Bypass", description: "Enable the Clips bypass option (best-effort on mobile).", defaultValue: true },
+            { key: "useEmojiHyperLinks", type: "boolean", label: "Use Emoji Hyperlinks", description: "Send fake emojis as markdown hyperlinks.", defaultValue: true },
+            { key: "useStickerHyperLinks", type: "boolean", label: "Use Sticker Hyperlinks", description: "Send fake stickers as markdown hyperlinks.", defaultValue: true },
+            { key: "hyperLinkText", type: "string", label: "Hyperlink Text", description: "Text used for fake emoji links. {{NAME}} is replaced with the emoji name.", defaultValue: "{{NAME}}" },
+            { key: "disableEmbedPermissionCheck", type: "boolean", label: "Disable Embed Permission Check", description: "Skip the embed permission confirmation for fake emoji links.", defaultValue: false }
         ]
     },
     {
@@ -788,7 +789,8 @@ var builtinPlugins = [
         description: "Always round relative timestamps down (7.6y becomes 7y instead of 8y).",
         defaultEnabled: false,
         category: "equicord",
-        status: "ported"
+        status: "ported",
+        tags: ["Appearance", "Utility"]
     },
     {
         id: "unindent",
@@ -796,7 +798,8 @@ var builtinPlugins = [
         description: "Trims leading indentation from codeblocks before sending or editing messages.",
         defaultEnabled: false,
         category: "equicord",
-        status: "ported"
+        status: "ported",
+        tags: ["Chat", "Utility"]
     },
     {
         id: "noTypingIndicator",
@@ -804,7 +807,8 @@ var builtinPlugins = [
         description: "Hide other users' typing indicator by returning an empty typing map.",
         defaultEnabled: false,
         category: "betterchudcord",
-        status: "ported"
+        status: "ported",
+        tags: ["Utility", "Appearance"]
     },
     {
         id: "platformSpoof",
@@ -812,7 +816,8 @@ var builtinPlugins = [
         description: "Report this Android client as iOS to Discord's platform module.",
         defaultEnabled: false,
         category: "betterchudcord",
-        status: "ported"
+        status: "ported",
+        tags: ["Utility"]
     },
     {
         id: "noPendingCount",
@@ -820,7 +825,8 @@ var builtinPlugins = [
         description: "Return 0 from the pending friend request count.",
         defaultEnabled: false,
         category: "betterchudcord",
-        status: "ported"
+        status: "ported",
+        tags: ["Notifications", "Appearance"]
     }
 ];
 
