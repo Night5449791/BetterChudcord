@@ -685,6 +685,30 @@ export function patchSettingsUI(api) {
             h(View, { style: { flexDirection: "row", alignItems: "center" } }, speedButtons)
         );
 
+        function phoenixRow(label, note, value, onChange) {
+            return h(Pressable, {
+                onPress: function () { onChange(!value); },
+                style: {
+                    flexDirection: "row", alignItems: "center",
+                    paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#2b2d31"
+                }
+            },
+                h(View, { style: { flex: 1, paddingRight: 12 } },
+                    h(Txt, { variant: "text-md/semibold", color: "text-strong" }, label),
+                    note ? h(Txt, { variant: "text-sm/medium", color: "text-muted", style: { marginTop: 2 } }, note) : null
+                ),
+                h(SwitchControl, { value: value, onChange: onChange })
+            );
+        }
+
+        var phoenixRows = [
+            phoenixRow("Allow Phoenix without Nitro", "Remove Nitro gating in Discord's Phoenix settings screen.", !!api.settings.phoenix.allowSwitchWithoutNitro, function (next) {
+                api.settings.phoenix.allowSwitchWithoutNitro = next;
+                api.saveSettings();
+                rerender();
+            })
+        ];
+
         var content = [
             h(Txt, { key: "title", variant: "heading-lg/semibold", color: "text-strong", style: { marginBottom: 12 } }, "Settings"),
             CardComp
@@ -694,6 +718,10 @@ export function patchSettingsUI(api) {
             CardComp
                 ? h(CardComp, { key: "animation" }, speedCard)
                 : h(View, { key: "animation", style: { backgroundColor: "#1e1f22", borderRadius: 10, borderWidth: 1, borderColor: "#2b2d31" } }, speedCard),
+            h(Txt, { key: "phoenix-title", variant: "heading-md/semibold", color: "text-strong", style: { marginTop: 16, marginBottom: 8 } }, "Phoenix"),
+            CardComp
+                ? h(CardComp, { key: "phoenix" }, h(View, { style: { paddingHorizontal: 12 } }, phoenixRows))
+                : h(View, { key: "phoenix", style: { backgroundColor: "#1e1f22", borderRadius: 10, borderWidth: 1, borderColor: "#2b2d31", paddingHorizontal: 12 } }, phoenixRows),
             h(Txt, { key: "footer", variant: "text-sm/medium", color: "text-muted", style: { marginTop: 12 } }, "BetterChudcord " + api.version)
         ];
 

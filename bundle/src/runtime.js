@@ -27,6 +27,7 @@ import {
     dispatchPreEdit
 } from "./equicord.js";
 import { equicordCatalog } from "./equicord-catalog.js";
+import { initPhoenixPatches, detectClientType } from "./phoenix.js";
 
 var initialized = false;
 var externalInstances = [];
@@ -882,14 +883,16 @@ export function initRuntime() {
     notifyAllInitialized();
 
     loadSettings().then(function () {
+        if (settings.phoenix && settings.phoenix.allowSwitchWithoutNitro) initPhoenixPatches();
         applyAmoled(!!settings.amoled);
         registerCatalogPlugins();
         initPluginPatches();
         loadExternalPlugins(api);
         scheduleSettingsUI(api);
-        log("runtime initialized " + JSON.stringify(getDebugState()));
+        log("runtime initialized (" + detectClientType() + ") " + JSON.stringify(getDebugState()));
     }).catch(function (e) {
         warn("settings load failed", e);
+        if (settings.phoenix && settings.phoenix.allowSwitchWithoutNitro) initPhoenixPatches();
         registerCatalogPlugins();
         initPluginPatches();
         loadExternalPlugins(api);

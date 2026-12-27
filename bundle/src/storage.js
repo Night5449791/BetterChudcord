@@ -10,6 +10,10 @@ export var settings = {
     silentTyping: false,
     amoled: false,
     animationSpeed: 1,
+    phoenix: {
+        allowSwitchWithoutNitro: true,
+        forcePhoenix: false
+    },
     plugins: {
         dontRoundMyTimestamps: false,
         noTypingIndicator: false,
@@ -57,6 +61,10 @@ function merge(raw) {
                 settings.plugins[pluginId] = !!raw.plugins[pluginId];
             }
         }
+    }
+    if (Object.prototype.hasOwnProperty.call(raw, "phoenix") && raw.phoenix && typeof raw.phoenix === "object") {
+        if (Object.prototype.hasOwnProperty.call(raw.phoenix, "allowSwitchWithoutNitro")) settings.phoenix.allowSwitchWithoutNitro = !!raw.phoenix.allowSwitchWithoutNitro;
+        if (Object.prototype.hasOwnProperty.call(raw.phoenix, "forcePhoenix")) settings.phoenix.forcePhoenix = !!raw.phoenix.forcePhoenix;
     }
     if (Object.prototype.hasOwnProperty.call(raw, "pluginSettings") && raw.pluginSettings && typeof raw.pluginSettings === "object") {
         for (var pluginId in raw.pluginSettings) {
