@@ -12,7 +12,8 @@ Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
 - **AMOLED Theme** (experimental): best-effort pure-black dark theme built from the `SemanticColor` module; skipped if the module is not available.
 - **Animation Speed**: native hooks on `ValueAnimator.setDuration` and `Animation.setDuration`, scaled from the setting.
 - **BetterChudcord settings page**: injects a BetterChudcord section with two rows, **Settings** (core options) and **Plugins**.
-- **Plugins tab**: built-in Equicord-inspired plugins with live toggles:
+- **Plugins tab**: built-in Equicord-inspired plugins with live toggles and per-plugin settings (gear button):
+  - **FakeNitro**: bypasses Nitro checks (`canUseClientThemes`, `canUsePremiumAppIcons`, `canUseCustomStickersEverywhere`, `canUseEmojisEverywhere`, `canUseAnimatedEmojis`, `canStreamQuality`, `canUseHighVideoUploadQuality`, soundboard, etc.) and converts unusable custom emoji markdown in outgoing `sendMessage`/`editMessage` content into CDN links. Has its own settings page for emoji/sticker bypass, sizes, hyperlinks, and stream-quality bypass.
   - **Don't Round My Timestamps**: rounds relative timestamps down via `moment.relativeTimeRounding`.
   - **Hide Typing Indicator**: makes `getTypingUsers` return an empty map.
   - **Platform Spoof (iOS)**: makes Discord's platform module report `ios`.
@@ -79,7 +80,25 @@ Defaults:
     "dontRoundMyTimestamps": false,
     "noTypingIndicator": false,
     "platformSpoof": false,
-    "noPendingCount": false
+    "noPendingCount": false,
+    "fakeNitro": false
+  },
+  "pluginSettings": {
+    "fakeNitro": {
+      "enableEmojiBypass": true,
+      "emojiSize": 48,
+      "transformEmojis": true,
+      "enableStickerBypass": true,
+      "stickerSize": 160,
+      "transformStickers": true,
+      "transformCompoundSentence": false,
+      "enableStreamQualityBypass": true,
+      "enableClipsBypass": true,
+      "useStickerHyperLinks": true,
+      "useEmojiHyperLinks": true,
+      "hyperLinkText": "{{NAME}}",
+      "disableEmbedPermissionCheck": false
+    }
   },
   "externalPlugins": []
 }

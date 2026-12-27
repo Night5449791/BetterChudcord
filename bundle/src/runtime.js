@@ -288,6 +288,129 @@ function scheduleSettingsUI(api) {
     setTimeout(attempt, 1500);
 }
 
+var FAKE_NITRO_CAPABILITIES = {
+    canUseCustomStickersEverywhere: "enableStickerBypass",
+    canUseSoundboardEverywhere: "enableStickerBypass",
+    canUseHighVideoUploadQuality: "enableStreamQualityBypass",
+    canStreamQuality: "enableStreamQualityBypass",
+    canUseEmojisEverywhere: "enableEmojiBypass",
+    canUseAnimatedEmojis: "enableEmojiBypass",
+    canUseClientThemes: null,
+    canUsePremiumAppIcons: null,
+    canUsePremiumProfileCustomization: null,
+    canInstallPremiumApplications: null,
+    canRedeemPremiumPerks: null
+};
+
+var emojiStoreCache;
+
+function fakeNitroEnabled() {
+    return !!settings.plugins.fakeNitro;
+}
+
+function fakeNitroSetting(key) {
+    var pluginSettings = settings.pluginSettings && settings.pluginSettings.fakeNitro;
+    return pluginSettings ? pluginSettings[key] : undefined;
+}
+
+function applyFakeNitroCapabilities(target) {
+    var names = Object.keys(FAKE_NITRO_CAPABILITIES);
+    for (var i = 0; i < names.length; i++) {
+        (function (name) {
+            var settingKey = FAKE_NITRO_CAPABILITIES[name];
+            wrapMethod(target, name, function (original) {
+                return function () {
+                    if (fakeNitroEnabled() && (!settingKey || fakeNitroSetting(settingKey))) return true;
+                    return original.apply(this, arguments);
+                };
+            });
+        })(names[i]);
+    }
+}
+
+function getEmojiStore() {
+    if (emojiStoreCache === undefined) {
+        emojiStoreCache = findByProps("getCustomEmojiById") || null;
+    }
+    return emojiStoreCache;
+}
+
+function isEmojiUsable(id) {
+    var store = getEmojiStore();
+    if (!store) return false;
+    try {
+        if (typeof store.getUsableCustomEmojiById === "function") {
+            return !!store.getUsableCustomEmojiById(id);
+        }
+    } catch (e) {}
+    try {
+        var emoji = typeof store.getCustomEmojiById === "function" ? store.getCustomEmojiById(id) : null;
+        return !!emoji && emoji.available !== false;
+    } catch (e) {}
+    return false;
+}
+
+function transformMessageContent(content) {
+    if (!fakeNitroEnabled()) return content;
+    var pluginSettings = settings.pluginSettings && settings.pluginSettings.fakeNitro;
+    if (!pluginSettings || !pluginSettings.enableEmojiBypass || !pluginSettings.transformEmojis) return content;
+    if (typeof content !== "string" || content.indexOf("<") === -1) return content;
+
+    var size = Number(pluginSettings.emojiSize) || 48;
+    var linkTemplate = typeof pluginSettings.hyperLinkText === "string" ? pluginSettings.hyperLinkText : "{{NAME}}";
+    return content.replace(/<(a?):([A-Za-z0-9_~]+):(\d+)>/g, function (match, animatedFlag, name, id, offset, original) {
+        if (isEmojiUsable(id)) return match;
+        var animated = animatedFlag === "a";
+        var ext = animated ? "gif" : "png";
+        var url = "https://cdn.discordapp.com/emojis/" + id + "." + ext +
+            "?size=" + size + "&name=" + encodeURIComponent(name) + "&lossless=true";
+        var linkText = linkTemplate.replace(/\{\{NAME\}\}/g, name);
+        var replacement = pluginSettings.useEmojiHyperLinks ? "[" + linkText + "](" + url + ")" : url;
+        var before = original.charAt(offset - 1);
+        var after = original.charAt(offset + match.length);
+        if (before && !/\s/.test(before)) replacement = " " + replacement;
+        if (after && !/\s/.test(after)) replacement = replacement + " ";
+        return replacement;
+    });
+}
+
+function transformSendArgs(args) {
+    for (var i = 0; i < args.length; i++) {
+        var arg = args[i];
+        if (typeof arg === "string") {
+            var next = transformMessageContent(arg);
+            if (next !== arg) {
+                try { args[i] = next; } catch (e) {}
+            }
+            continue;
+        }
+        if (!arg || typeof arg !== "object") continue;
+        if (typeof arg.content === "string") {
+            var transformed = transformMessageContent(arg.content);
+            if (transformed !== arg.content) {
+                try { arg.content = transformed; } catch (e) {}
+            }
+        }
+    }
+}
+
+function applyFakeNitroMessageHook(target) {
+    var names = ["sendMessage", "editMessage"];
+    for (var i = 0; i < names.length; i++) {
+        (function (name) {
+            wrapMethod(target, name, function (original) {
+                return function () {
+                    var args = Array.prototype.slice.call(arguments);
+                    if (fakeNitroEnabled()) {
+                        try { transformSendArgs(args); } catch (e) {}
+                    }
+                    return original.apply(this, args);
+                };
+            });
+        })(names[i]);
+    }
+}
+
 function applyGenericPluginPatches(exports) {
     if (!exports) return;
     var targets = [exports, exports.default];
@@ -314,6 +437,8 @@ function applyGenericPluginPatches(exports) {
                 return original.apply(this, arguments);
             };
         });
+        applyFakeNitroCapabilities(target);
+        applyFakeNitroMessageHook(target);
     }
 }
 
@@ -343,9 +468,45 @@ function initPluginPatches() {
     findByProps("getTypingUsers");
     findByProps("getPlatform");
     findByProps("getPendingCount");
+    findByProps("canUseCustomStickersEverywhere");
+    findByProps("sendMessage");
+    findByProps("getCustomEmojiById");
 }
 
 var builtinPlugins = [
+    {
+        id: "fakeNitro",
+        name: "FakeNitro",
+        description: "Allows you to send fake emojis/stickers, use nitro themes, and stream in nitro quality.",
+        defaultEnabled: false,
+        settings: [
+            { key: "enableEmojiBypass", type: "boolean", label: "Enable Emoji Bypass", description: "Allow external and animated emojis without Nitro." },
+            {
+                key: "emojiSize", type: "select", label: "Emoji Size", description: "Size used when generating fake emoji links.",
+                options: [
+                    { label: "48px", value: 48 }, { label: "96px", value: 96 }, { label: "128px", value: 128 },
+                    { label: "160px", value: 160 }, { label: "256px", value: 256 }
+                ]
+            },
+            { key: "transformEmojis", type: "boolean", label: "Transform Emojis", description: "Convert unusable custom emoji markdown in outgoing messages into links." },
+            { key: "enableStickerBypass", type: "boolean", label: "Enable Sticker Bypass", description: "Allow using stickers and soundboards without Nitro." },
+            {
+                key: "stickerSize", type: "select", label: "Sticker Size", description: "Size used when generating fake sticker links.",
+                options: [
+                    { label: "160px", value: 160 }, { label: "256px", value: 256 },
+                    { label: "512px", value: 512 }
+                ]
+            },
+            { key: "transformStickers", type: "boolean", label: "Transform Stickers", description: "Enable fake sticker transformations where supported." },
+            { key: "transformCompoundSentence", type: "boolean", label: "Transform Compound Sentences", description: "Transform fake emoji links in longer sentences." },
+            { key: "enableStreamQualityBypass", type: "boolean", label: "Stream Quality Bypass", description: "Allow high video upload quality and stream quality without Nitro." },
+            { key: "enableClipsBypass", type: "boolean", label: "Clips Bypass", description: "Enable the Clips bypass option (best-effort on mobile)." },
+            { key: "useEmojiHyperLinks", type: "boolean", label: "Use Emoji Hyperlinks", description: "Send fake emojis as markdown hyperlinks." },
+            { key: "useStickerHyperLinks", type: "boolean", label: "Use Sticker Hyperlinks", description: "Send fake stickers as markdown hyperlinks." },
+            { key: "hyperLinkText", type: "string", label: "Hyperlink Text", description: "Text used for fake emoji links. {{NAME}} is replaced with the emoji name." },
+            { key: "disableEmbedPermissionCheck", type: "boolean", label: "Disable Embed Permission Check", description: "Skip the embed permission confirmation for fake emoji links." }
+        ]
+    },
     {
         id: "dontRoundMyTimestamps",
         name: "Don't Round My Timestamps",

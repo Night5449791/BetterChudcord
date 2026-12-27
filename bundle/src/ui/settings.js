@@ -83,6 +83,21 @@ export function patchSettingsUI(api) {
             }, h(Text, { style: { color: "#ffffff", fontSize: 13 } }, value ? "ON" : "OFF"));
         }
 
+        var gear = null;
+        if (props.onSettings) {
+            var GearButton = Pressable || View;
+            gear = h(GearButton, {
+                onPress: props.onSettings,
+                style: {
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    marginRight: 8,
+                    borderRadius: 6,
+                    backgroundColor: colors.border
+                }
+            }, h(Text, { style: { color: colors.text, fontSize: 16 } }, "⚙"));
+        }
+
         return h(View, {
             style: {
                 flexDirection: "row",
@@ -96,6 +111,7 @@ export function patchSettingsUI(api) {
                 h(Text, { style: { color: colors.text, fontSize: 16 } }, label),
                 note ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2 } }, note) : null
             ),
+            gear,
             control
         );
     }
@@ -201,6 +217,136 @@ export function patchSettingsUI(api) {
         );
     }
 
+    function SelectRow(props) {
+        var options = props.options || [];
+        var value = props.value;
+        var buttons = [];
+        for (var i = 0; i < options.length; i++) {
+            (function (option) {
+                var active = option.value === value;
+                var Button = Pressable || View;
+                buttons.push(h(Button, {
+                    key: String(option.value),
+                    onPress: function () { props.onChange(option.value); },
+                    style: {
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        marginRight: 6,
+                        marginBottom: 6,
+                        borderRadius: 6,
+                        backgroundColor: active ? colors.accent : colors.border
+                    }
+                }, h(Text, { style: { color: active ? "#ffffff" : colors.text, fontSize: 13 } }, option.label)));
+            })(options[i]);
+        }
+
+        return h(View, {
+            style: {
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border
+            }
+        },
+            h(Text, { style: { color: colors.text, fontSize: 16 } }, props.label),
+            props.note ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 8 } }, props.note) : null,
+            h(View, { style: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" } }, buttons)
+        );
+    }
+
+    function PluginSettingsPage(props) {
+        var plugin = props.plugin;
+        var state = React.useState(0);
+        var setState = state[1];
+        var rerender = function () {
+            setState(function (n) { return n + 1; });
+        };
+
+        var values = api.settings.pluginSettings[plugin.id] || {};
+        var defs = plugin.settings || [];
+        var rows = [];
+
+        var update = function (key, value) {
+            values[key] = value;
+            api.saveSettings();
+            api.applyPlugin(plugin.id);
+            rerender();
+        };
+
+        for (var i = 0; i < defs.length; i++) {
+            (function (def) {
+                if (def.type === "boolean") {
+                    rows.push(h(SwitchRow, {
+                        key: def.key,
+                        label: def.label,
+                        note: def.description,
+                        value: !!values[def.key],
+                        onChange: function (next) { update(def.key, next); }
+                    }));
+                } else if (def.type === "select") {
+                    rows.push(h(SelectRow, {
+                        key: def.key,
+                        label: def.label,
+                        note: def.description,
+                        options: def.options || [],
+                        value: values[def.key],
+                        onChange: function (next) { update(def.key, next); }
+                    }));
+                } else if (def.type === "string") {
+                    var input = null;
+                    if (RN.TextInput) {
+                        input = h(RN.TextInput, {
+                            value: String(values[def.key] === undefined ? "" : values[def.key]),
+                            onChangeText: function (next) {
+                                values[def.key] = next;
+                                api.saveSettings();
+                            },
+                            placeholder: def.defaultValue || "",
+                            placeholderTextColor: colors.muted,
+                            style: {
+                                marginTop: 8,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                color: colors.text,
+                                backgroundColor: colors.bg
+                            }
+                        });
+                    } else {
+                        input = h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 4 } }, String(values[def.key] || ""));
+                    }
+                    rows.push(h(View, {
+                        key: def.key,
+                        style: {
+                            paddingVertical: 12,
+                            borderBottomWidth: 1,
+                            borderBottomColor: colors.border
+                        }
+                    },
+                        h(Text, { style: { color: colors.text, fontSize: 16 } }, def.label),
+                        def.description ? h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 2 } }, def.description) : null,
+                        input
+                    ));
+                }
+            })(defs[i]);
+        }
+
+        return h(ScrollView, {
+            style: { flex: 1, backgroundColor: colors.bg },
+            contentContainerStyle: { padding: 16 }
+        },
+            h(View, {
+                style: {
+                    backgroundColor: colors.card,
+                    borderRadius: 10,
+                    paddingHorizontal: 14
+                }
+            }, rows),
+            h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 12 } }, plugin.description || "")
+        );
+    }
+
     function PluginsPage() {
         var state = React.useState(0);
         var setState = state[1];
@@ -213,11 +359,13 @@ export function patchSettingsUI(api) {
         for (var i = 0; i < plugins.length; i++) {
             (function (plugin) {
                 var value = !!api.settings.plugins[plugin.id];
+                var hasSettings = plugin.settings && plugin.settings.length > 0;
                 rows.push(h(SwitchRow, {
                     key: plugin.id,
                     label: plugin.name,
                     note: plugin.description,
                     value: value,
+                    onSettings: hasSettings ? function () { openPluginSettings(plugin); } : undefined,
                     onChange: function (next) {
                         api.settings.plugins[plugin.id] = next;
                         api.saveSettings();
@@ -268,6 +416,20 @@ export function patchSettingsUI(api) {
             title: title,
             render: function () {
                 return h(component, null);
+            }
+        });
+    }
+
+    function openPluginSettings(plugin) {
+        var navigation = navRefModule.getRootNavigationRef();
+        if (!navigation || typeof navigation.navigate !== "function") {
+            warn("settings UI: root navigation is unavailable");
+            return;
+        }
+        navigation.navigate("BETTERCHUDCORD_CUSTOM_PAGE", {
+            title: plugin.name,
+            render: function () {
+                return h(PluginSettingsPage, { plugin: plugin });
             }
         });
     }

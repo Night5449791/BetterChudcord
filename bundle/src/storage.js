@@ -14,7 +14,25 @@ export var settings = {
         dontRoundMyTimestamps: false,
         noTypingIndicator: false,
         platformSpoof: false,
-        noPendingCount: false
+        noPendingCount: false,
+        fakeNitro: false
+    },
+    pluginSettings: {
+        fakeNitro: {
+            enableEmojiBypass: true,
+            emojiSize: 48,
+            transformEmojis: true,
+            enableStickerBypass: true,
+            stickerSize: 160,
+            transformStickers: true,
+            transformCompoundSentence: false,
+            enableStreamQualityBypass: true,
+            enableClipsBypass: true,
+            useStickerHyperLinks: true,
+            useEmojiHyperLinks: true,
+            hyperLinkText: "{{NAME}}",
+            disableEmbedPermissionCheck: false
+        }
     },
     externalPlugins: []
 };
@@ -36,6 +54,24 @@ function merge(raw) {
         for (var pluginId in settings.plugins) {
             if (Object.prototype.hasOwnProperty.call(raw.plugins, pluginId)) {
                 settings.plugins[pluginId] = !!raw.plugins[pluginId];
+            }
+        }
+    }
+    if (Object.prototype.hasOwnProperty.call(raw, "pluginSettings") && raw.pluginSettings && typeof raw.pluginSettings === "object") {
+        for (var pluginId in settings.pluginSettings) {
+            var source = raw.pluginSettings[pluginId];
+            var target = settings.pluginSettings[pluginId];
+            if (!source || typeof source !== "object" || !target) continue;
+            for (var key in target) {
+                if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
+                if (typeof target[key] === "boolean") {
+                    target[key] = !!source[key];
+                } else if (typeof target[key] === "number") {
+                    var num = Number(source[key]);
+                    if (!isNaN(num)) target[key] = num;
+                } else if (typeof target[key] === "string") {
+                    target[key] = String(source[key]);
+                }
             }
         }
     }

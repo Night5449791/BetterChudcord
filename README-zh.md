@@ -12,7 +12,8 @@
 - **AMOLED Theme**（实验性）：基于 `SemanticColor` 模块尽力生成纯黑深色主题，找不到模块时自动跳过。
 - **Animation Speed**：原生 hook `ValueAnimator.setDuration` / `Animation.setDuration`，按设置缩放动画时长。
 - **BetterChudcord 设置页**：向 Discord 设置列表注入 BetterChudcord 分类，包含 **Settings**（核心选项）和 **Plugins** 两个入口。
-- **Plugins 标签页**：内置从 Equicord 思路移植的插件开关：
+- **Plugins 标签页**：内置从 Equicord 思路移植的插件开关，并支持每个插件独立设置页（齿轮按钮）：
+  - **FakeNitro**：绕过 Nitro 能力检查（`canUseClientThemes`、`canUsePremiumAppIcons`、`canUseCustomStickersEverywhere`、`canUseEmojisEverywhere`、`canUseAnimatedEmojis`、`canStreamQuality`、`canUseHighVideoUploadQuality`、soundboard 等），并在发送/编辑消息时把不可用自定义 emoji 的 markdown 转为 CDN 链接。自带设置页（emoji/sticker 绕过、尺寸、超链接、推流画质绕过等）。
   - **Don't Round My Timestamps**：通过 `moment.relativeTimeRounding` 让相对时间向下取整。
   - **Hide Typing Indicator**：让 `getTypingUsers` 返回空对象。
   - **Platform Spoof (iOS)**：让 Discord 平台模块返回 `ios`。
@@ -79,7 +80,25 @@ debug 构建在 bundle 注入成功后会弹出 `BetterChudcord JS injected` Toa
     "dontRoundMyTimestamps": false,
     "noTypingIndicator": false,
     "platformSpoof": false,
-    "noPendingCount": false
+    "noPendingCount": false,
+    "fakeNitro": false
+  },
+  "pluginSettings": {
+    "fakeNitro": {
+      "enableEmojiBypass": true,
+      "emojiSize": 48,
+      "transformEmojis": true,
+      "enableStickerBypass": true,
+      "stickerSize": 160,
+      "transformStickers": true,
+      "transformCompoundSentence": false,
+      "enableStreamQualityBypass": true,
+      "enableClipsBypass": true,
+      "useStickerHyperLinks": true,
+      "useEmojiHyperLinks": true,
+      "hyperLinkText": "{{NAME}}",
+      "disableEmbedPermissionCheck": false
+    }
   },
   "externalPlugins": []
 }
