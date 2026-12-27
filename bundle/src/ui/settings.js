@@ -232,7 +232,7 @@ export function patchSettingsUI(api) {
         var body = h(View, { style: { padding: 12 } },
             h(View, { style: { flexDirection: "row", alignItems: "center", marginBottom: 6 } },
                 h(View, { style: { flex: 1, marginRight: 4 } },
-                    h(Txt, { variant: "heading-md/semibold", color: "text-strong", numberOfLines: 1 }, plugin.name)
+                    h(Txt, { variant: "heading-md/semibold", color: "text-strong", numberOfLines: 2 }, plugin.name)
                 ),
                 hasSettings
                     ? h(ActionIcon, { iconId: gearIcon, glyph: "⚙", onPress: function () { props.onOpen(plugin, "settings"); } })
@@ -247,11 +247,11 @@ export function patchSettingsUI(api) {
         );
 
         if (CardComp) {
-            return h(View, { style: { width: "48.5%", marginBottom: 10 } }, h(CardComp, null, body));
+            return h(View, { style: { width: "100%", marginBottom: 10 } }, h(CardComp, null, body));
         }
         return h(View, {
             style: {
-                width: "48.5%", marginBottom: 10, backgroundColor: "#1e1f22",
+                width: "100%", marginBottom: 10, backgroundColor: "#1e1f22",
                 borderRadius: 10, borderWidth: 1, borderColor: "#2b2d31"
             }
         }, body);
@@ -623,7 +623,7 @@ export function patchSettingsUI(api) {
                 }
                 sections.push(h(View, { key: category.id, style: { marginBottom: 14 } },
                     h(Txt, { variant: "heading-md/semibold", color: "text-strong", style: { marginBottom: 8 } }, category.title + " (" + list.length + ")"),
-                    h(View, { style: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" } }, cards)
+                    h(View, { style: { flexDirection: "column" } }, cards)
                 ));
             })(categories[c]);
         }
