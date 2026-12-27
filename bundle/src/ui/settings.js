@@ -73,42 +73,8 @@ export function patchSettingsUI(api) {
         var hideMod = api.metro.findByProps("hideActionSheet") || api.metro.findByProps("openLazy", "hideActionSheet");
         if (hideMod && typeof hideMod.hideActionSheet === "function") hideActionSheet = hideMod.hideActionSheet;
     } catch (e) {}
-    var assetsMod = api.metro.findByProps("getAssetByID");
-
-    var assetCache = {};
-    var wantedAssets = {
-        "WrenchIcon": true,
-        "SettingsIcon": true,
-        "CircleInformationIcon-primary": true,
-        "CircleInformationIcon": true
-    };
-    var assetsResolved = false;
-    function resolveAssets() {
-        if (assetsResolved) return;
-        assetsResolved = true;
-        if (!assetsMod || typeof assetsMod.getAssetByID !== "function") return;
-        api.metro.forEachModule(function (id, exports) {
-            if (typeof exports !== "number") return;
-            try {
-                var asset = assetsMod.getAssetByID(exports);
-                if (asset && asset.name && wantedAssets[asset.name] && assetCache[asset.name] === undefined) {
-                    assetCache[asset.name] = exports;
-                }
-            } catch (e) {}
-        });
-    }
-    function findAssetId(name) {
-        if (!assetsResolved) resolveAssets();
-        return assetCache[name];
-    }
-
-    var gearIcon = findAssetId("WrenchIcon") || findAssetId("SettingsIcon");
-    var infoIcon = findAssetId("CircleInformationIcon-primary") || findAssetId("CircleInformationIcon");
-
-    var flashListMod = null;
-    try { flashListMod = api.metro.findByProps("FlashList"); } catch (e) {}
-    var FlashListComp = flashListMod && flashListMod.FlashList;
-    var NativeList = FlashListComp || RN.FlatList || null;
+    var gearIcon = 4216; // WrenchIcon
+    var infoIcon = 3149; // CircleInformationIcon-primary
 
     function Txt(props) {
         var variant = props.variant || "text-md/medium";
@@ -162,13 +128,6 @@ export function patchSettingsUI(api) {
 
     function SwitchControl(props) {
         var disabled = !!props.disabled;
-        if (FormSwitchComp) {
-            return h(Pressable, {
-                onPress: function () { if (!disabled) props.onChange(!props.value); },
-                disabled: disabled,
-                style: { marginLeft: 4, opacity: disabled ? 0.5 : 1 }
-            }, h(View, { pointerEvents: "none" }, h(FormSwitchComp, { value: !!props.value })));
-        }
         if (RN.Switch) {
             return h(RN.Switch, {
                 value: !!props.value,
@@ -658,30 +617,12 @@ export function patchSettingsUI(api) {
                 h(Txt, { variant: "text-md/medium", color: "text-muted" }, "No plugins found."));
         }
 
-        if (NativeList) {
-            var listProps = {
-                data: listData,
-                keyExtractor: function (item) { return item.key; },
-                renderItem: renderListItem,
-                ListHeaderComponent: filterSection,
-                ListEmptyComponent: emptyView,
-                initialNumToRender: 8,
-                maxToRenderPerBatch: 8,
-                windowSize: 6,
-                removeClippedSubviews: true,
-                style: { flex: 1 },
-                contentContainerStyle: { padding: 16 }
-            };
-            if (FlashListComp) listProps.estimatedItemSize = 110;
-            return h(NativeList, listProps);
-        }
-
         var children = [filterSection];
         for (var d = 0; d < listData.length; d++) {
             children.push(renderListItem({ item: listData[d] }));
         }
         if (emptyView) children.push(emptyView);
-        return h(ScrollView, { style: { flex: 1 }, contentContainerStyle: { padding: 16 } }, children);
+        return h(RN.ScrollView, { style: { flex: 1 }, contentContainerStyle: { padding: 16 } }, children);
     }
 
     function SettingsPage() {
