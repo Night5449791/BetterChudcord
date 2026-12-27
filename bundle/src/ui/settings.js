@@ -70,7 +70,7 @@ export function patchSettingsUI(api) {
     var showSimpleActionSheet = actionSheetMod && actionSheetMod.showSimpleActionSheet;
     var hideActionSheet = null;
     try {
-        var hideMod = api.metro.findByProps("hideActionSheet");
+        var hideMod = api.metro.findByProps("hideActionSheet") || api.metro.findByProps("openLazy", "hideActionSheet");
         if (hideMod && typeof hideMod.hideActionSheet === "function") hideActionSheet = hideMod.hideActionSheet;
     } catch (e) {}
     var assetsMod = api.metro.findByProps("getAssetByID");
