@@ -137,6 +137,7 @@ function applyModulePatches(id, exports) {
     applyNoTrack(exports);
     applyDeveloper(exports);
     applySilentTyping(exports);
+    applyGenericPluginPatches(exports);
 }
 
 function applyAmoled(enabled) {
@@ -243,6 +244,8 @@ function createApi() {
             return result;
         },
         applySetting: applySetting,
+        applyPlugin: applyPlugin,
+        plugins: builtinPlugins,
         metro: {
             findByProps: findByProps,
             findByPropsAll: findByPropsAll,
@@ -285,45 +288,89 @@ function scheduleSettingsUI(api) {
     setTimeout(attempt, 1500);
 }
 
-function probeModules() {
-    var candidates = [
-        ["typing", ["getTypingUsers"]],
-        ["platform", ["getPlatform"]],
-        ["mention", ["shouldMention"]],
-        ["replyMention", ["replyMention"]],
-        ["moment", ["relativeTimeRounding"]],
-        ["pending", ["getPendingCount"]],
-        ["msgReq", ["getMessageRequestsCount"]],
-        ["experiment", ["getExperiment"]],
-        ["userExperiment", ["getUserExperiment"]],
-        ["semantic", ["SemanticColor"]],
-        ["typingStart", ["startTyping", "stopTyping"]],
-        ["developer", ["isDeveloper"]],
-    ];
-    for (var i = 0; i < candidates.length; i++) {
-        var label = candidates[i][0];
-        var props = candidates[i][1];
-        var mod = null;
-        try {
-            mod = findByProps.apply(null, props);
-        } catch (e) {}
-        if (!mod) {
-            log("probe " + label + " = missing");
-            continue;
-        }
-        var keys = [];
-        try {
-            keys = Object.keys(mod).slice(0, 40);
-        } catch (e) {}
-        var desc = [];
-        for (var j = 0; j < keys.length; j++) {
-            var k = keys[j];
-            var v = mod[k];
-            desc.push(k + ":" + typeof v);
-        }
-        log("probe " + label + " = " + desc.join(","));
+function applyGenericPluginPatches(exports) {
+    if (!exports) return;
+    var targets = [exports, exports.default];
+
+    for (var i = 0; i < targets.length; i++) {
+        var target = targets[i];
+        if (!target) continue;
+
+        wrapMethod(target, "getTypingUsers", function (original) {
+            return function () {
+                if (settings.plugins.noTypingIndicator) return {};
+                return original.apply(this, arguments);
+            };
+        });
+        wrapMethod(target, "getPlatform", function (original) {
+            return function () {
+                if (settings.plugins.platformSpoof) return "ios";
+                return original.apply(this, arguments);
+            };
+        });
+        wrapMethod(target, "getPendingCount", function (original) {
+            return function () {
+                if (settings.plugins.noPendingCount) return 0;
+                return original.apply(this, arguments);
+            };
+        });
     }
 }
+
+function applyDontRoundMyTimestamps(enabled) {
+    var moment = findByProps("relativeTimeRounding");
+    if (!moment || typeof moment.relativeTimeRounding !== "function") {
+        warn("moment.relativeTimeRounding module not found");
+        return;
+    }
+    try {
+        moment.relativeTimeRounding(enabled ? Math.floor : Math.round);
+    } catch (e) {
+        warn("failed to update relativeTimeRounding", e);
+    }
+}
+
+function applyPlugin(id) {
+    if (id === "dontRoundMyTimestamps") {
+        applyDontRoundMyTimestamps(!!settings.plugins.dontRoundMyTimestamps);
+    }
+}
+
+function initPluginPatches() {
+    applyDontRoundMyTimestamps(!!settings.plugins.dontRoundMyTimestamps);
+    // Force module discovery so generic wrappers are installed even if the
+    // modules have not been required by Discord yet.
+    findByProps("getTypingUsers");
+    findByProps("getPlatform");
+    findByProps("getPendingCount");
+}
+
+var builtinPlugins = [
+    {
+        id: "dontRoundMyTimestamps",
+        name: "Don't Round My Timestamps",
+        description: "Always round relative timestamps down (7.6y becomes 7y instead of 8y).",
+        defaultEnabled: false
+    },
+    {
+        id: "noTypingIndicator",
+        name: "Hide Typing Indicator",
+        description: "Hide other users' typing indicator by returning an empty typing map.",
+        defaultEnabled: false
+    },
+    {
+        id: "platformSpoof",
+        name: "Platform Spoof (iOS)",
+        description: "Report this Android client as iOS to Discord's platform module.",
+        defaultEnabled: false
+    },
+    {
+        id: "noPendingCount",
+        name: "Hide Friend Request Badge",
+        description: "Return 0 from the pending friend request count.",
+        defaultEnabled: false
+    }
+];
 
 export function initRuntime() {
     if (initialized) return;
@@ -338,12 +385,13 @@ export function initRuntime() {
 
     loadSettings().then(function () {
         applyAmoled(!!settings.amoled);
+        initPluginPatches();
         loadExternalPlugins(api);
         scheduleSettingsUI(api);
         log("runtime initialized " + JSON.stringify(getDebugState()));
-        setTimeout(function () { probeModules(); }, 2500);
     }).catch(function (e) {
         warn("settings load failed", e);
+        initPluginPatches();
         loadExternalPlugins(api);
         scheduleSettingsUI(api);
     });

@@ -10,6 +10,12 @@ export var settings = {
     silentTyping: false,
     amoled: false,
     animationSpeed: 1,
+    plugins: {
+        dontRoundMyTimestamps: false,
+        noTypingIndicator: false,
+        platformSpoof: false,
+        noPendingCount: false
+    },
     externalPlugins: []
 };
 
@@ -25,6 +31,13 @@ function merge(raw) {
     if (Object.prototype.hasOwnProperty.call(raw, "animationSpeed")) {
         var speed = Number(raw.animationSpeed);
         if (!isNaN(speed) && speed > 0) settings.animationSpeed = speed;
+    }
+    if (Object.prototype.hasOwnProperty.call(raw, "plugins") && raw.plugins && typeof raw.plugins === "object") {
+        for (var pluginId in settings.plugins) {
+            if (Object.prototype.hasOwnProperty.call(raw.plugins, pluginId)) {
+                settings.plugins[pluginId] = !!raw.plugins[pluginId];
+            }
+        }
     }
     if (Object.prototype.hasOwnProperty.call(raw, "externalPlugins") && Array.isArray(raw.externalPlugins)) {
         settings.externalPlugins = raw.externalPlugins.filter(function (item) {

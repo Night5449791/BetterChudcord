@@ -11,7 +11,12 @@
 - **Silent Typing**：屏蔽 `startTyping` / `stopTyping` / `sendTyping`。
 - **AMOLED Theme**（实验性）：基于 `SemanticColor` 模块尽力生成纯黑深色主题，找不到模块时自动跳过。
 - **Animation Speed**：原生 hook `ValueAnimator.setDuration` / `Animation.setDuration`，按设置缩放动画时长。
-- **BetterChudcord 设置页**：向 Discord 设置列表注入 BetterChudcord 分类和开关页。
+- **BetterChudcord 设置页**：向 Discord 设置列表注入 BetterChudcord 分类，包含 **Settings**（核心选项）和 **Plugins** 两个入口。
+- **Plugins 标签页**：内置从 Equicord 思路移植的插件开关：
+  - **Don't Round My Timestamps**：通过 `moment.relativeTimeRounding` 让相对时间向下取整。
+  - **Hide Typing Indicator**：让 `getTypingUsers` 返回空对象。
+  - **Platform Spoof (iOS)**：让 Discord 平台模块返回 `ios`。
+  - **Hide Friend Request Badge**：让 `getPendingCount` 返回 `0`。
 - **外部插件**：支持从 Discord 文件目录加载简单 JS 插件。
 
 ## 目录结构
@@ -70,6 +75,12 @@ debug 构建在 bundle 注入成功后会弹出 `BetterChudcord JS injected` Toa
   "silentTyping": false,
   "amoled": false,
   "animationSpeed": 1,
+  "plugins": {
+    "dontRoundMyTimestamps": false,
+    "noTypingIndicator": false,
+    "platformSpoof": false,
+    "noPendingCount": false
+  },
   "externalPlugins": []
 }
 ```

@@ -15,28 +15,7 @@ export function patchSettingsUI(api) {
 
     var React = api.metro.findByProps("createElement", "useState", "useEffect");
     if (!React || typeof React.createElement !== "function") {
-        var probe = [
-            "createElement",
-            "useState",
-            "useEffect",
-            "Component",
-            "View",
-            "Text",
-            "ScrollView",
-            "Switch",
-            "SETTING_RENDERER_CONFIG",
-            "createList",
-            "getRootNavigationRef",
-            "NavigationContainer",
-            "SemanticColor",
-        ].map(function (name) {
-            try {
-                return name + "=" + (api.metro.findByProps(name) ? "1" : "0");
-            } catch (e) {
-                return name + "=err";
-            }
-        }).join(",");
-        log("settings UI: React not found; probes " + probe);
+        log("settings UI: React not found");
         return false;
     }
 
@@ -79,17 +58,11 @@ export function patchSettingsUI(api) {
     var Switch = RN.Switch;
     var Pressable = RN.Pressable || RN.TouchableOpacity;
 
-    function ToggleRow(props) {
+    function SwitchRow(props) {
         var label = props.label;
-        var settingKey = props.settingKey;
         var note = props.note;
-        var value = !!api.settings[settingKey];
-        var onChange = function (next) {
-            api.settings[settingKey] = next;
-            api.saveSettings();
-            api.applySetting(settingKey);
-            if (props.onChanged) props.onChanged();
-        };
+        var value = !!props.value;
+        var onChange = props.onChange;
 
         var control;
         if (Switch) {
@@ -125,6 +98,21 @@ export function patchSettingsUI(api) {
             ),
             control
         );
+    }
+
+    function ToggleRow(props) {
+        var settingKey = props.settingKey;
+        return h(SwitchRow, {
+            label: props.label,
+            note: props.note,
+            value: !!api.settings[settingKey],
+            onChange: function (next) {
+                api.settings[settingKey] = next;
+                api.saveSettings();
+                api.applySetting(settingKey);
+                if (props.onChanged) props.onChanged();
+            }
+        });
     }
 
     function SpeedRow(props) {
@@ -213,6 +201,48 @@ export function patchSettingsUI(api) {
         );
     }
 
+    function PluginsPage() {
+        var state = React.useState(0);
+        var setState = state[1];
+        var rerender = function () {
+            setState(function (n) { return n + 1; });
+        };
+
+        var rows = [];
+        var plugins = api.plugins || [];
+        for (var i = 0; i < plugins.length; i++) {
+            (function (plugin) {
+                var value = !!api.settings.plugins[plugin.id];
+                rows.push(h(SwitchRow, {
+                    key: plugin.id,
+                    label: plugin.name,
+                    note: plugin.description,
+                    value: value,
+                    onChange: function (next) {
+                        api.settings.plugins[plugin.id] = next;
+                        api.saveSettings();
+                        api.applyPlugin(plugin.id);
+                        rerender();
+                    }
+                }));
+            })(plugins[i]);
+        }
+
+        return h(ScrollView, {
+            style: { flex: 1, backgroundColor: colors.bg },
+            contentContainerStyle: { padding: 16 }
+        },
+            h(View, {
+                style: {
+                    backgroundColor: colors.card,
+                    borderRadius: 10,
+                    paddingHorizontal: 14
+                }
+            }, rows),
+            h(Text, { style: { color: colors.muted, fontSize: 12, marginTop: 12 } }, "Ported Equicord-style plugins. External plugins can be listed in settings.json under externalPlugins.")
+        );
+    }
+
     function CustomPageRenderer() {
         var navigation = NavigationNative.useNavigation();
         var route = NavigationNative.useRoute();
@@ -228,16 +258,16 @@ export function patchSettingsUI(api) {
         return h(SettingsPage, null);
     }
 
-    function openSettingsPage() {
+    function openPage(title, component) {
         var navigation = navRefModule.getRootNavigationRef();
         if (!navigation || typeof navigation.navigate !== "function") {
             warn("settings UI: root navigation is unavailable");
             return;
         }
         navigation.navigate("BETTERCHUDCORD_CUSTOM_PAGE", {
-            title: "BetterChudcord",
+            title: title,
             render: function () {
-                return h(SettingsPage, null);
+                return h(component, null);
             }
         });
     }
@@ -254,10 +284,18 @@ export function patchSettingsUI(api) {
         },
         BETTERCHUDCORD_SETTINGS: {
             type: "pressable",
-            useTitle: function () { return "BetterChudcord"; },
-            title: function () { return "BetterChudcord"; },
+            useTitle: function () { return "Settings"; },
+            title: function () { return "Settings"; },
             IconComponent: function () { return null; },
-            onPress: openSettingsPage,
+            onPress: function () { openPage("Settings", SettingsPage); },
+            withArrow: true
+        },
+        BETTERCHUDCORD_PLUGINS: {
+            type: "pressable",
+            useTitle: function () { return "Plugins"; },
+            title: function () { return "Plugins"; },
+            IconComponent: function () { return null; },
+            onPress: function () { openPage("Plugins", PluginsPage); },
             withArrow: true
         }
     };
@@ -303,7 +341,7 @@ export function patchSettingsUI(api) {
                     var entry = {
                         label: "BetterChudcord",
                         title: "BetterChudcord",
-                        settings: ["BETTERCHUDCORD_SETTINGS"]
+                        settings: ["BETTERCHUDCORD_SETTINGS", "BETTERCHUDCORD_PLUGINS"]
                     };
                     var accountIndex = -1;
                     for (var j = 0; j < sections.length; j++) {
@@ -324,6 +362,6 @@ export function patchSettingsUI(api) {
     };
 
     patched = true;
-    log("settings UI patched");
+    log("settings UI patched (Settings + Plugins)");
     return true;
 }

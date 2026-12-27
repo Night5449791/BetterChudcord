@@ -11,7 +11,12 @@ Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
 - **Silent Typing**: suppresses `startTyping`, `stopTyping`, and `sendTyping`.
 - **AMOLED Theme** (experimental): best-effort pure-black dark theme built from the `SemanticColor` module; skipped if the module is not available.
 - **Animation Speed**: native hooks on `ValueAnimator.setDuration` and `Animation.setDuration`, scaled from the setting.
-- **BetterChudcord settings page**: injects a BetterChudcord section and toggle page into Discord settings.
+- **BetterChudcord settings page**: injects a BetterChudcord section with two rows, **Settings** (core options) and **Plugins**.
+- **Plugins tab**: built-in Equicord-inspired plugins with live toggles:
+  - **Don't Round My Timestamps**: rounds relative timestamps down via `moment.relativeTimeRounding`.
+  - **Hide Typing Indicator**: makes `getTypingUsers` return an empty map.
+  - **Platform Spoof (iOS)**: makes Discord's platform module report `ios`.
+  - **Hide Friend Request Badge**: returns `0` from `getPendingCount`.
 - **External plugins**: loads small JS plugin files from Discord's files directory.
 
 ## Project layout
@@ -70,6 +75,12 @@ Defaults:
   "silentTyping": false,
   "amoled": false,
   "animationSpeed": 1,
+  "plugins": {
+    "dontRoundMyTimestamps": false,
+    "noTypingIndicator": false,
+    "platformSpoof": false,
+    "noPendingCount": false
+  },
   "externalPlugins": []
 }
 ```
