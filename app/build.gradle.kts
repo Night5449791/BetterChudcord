@@ -11,13 +11,26 @@ android {
         applicationId = "com.betterchudcord.xposed"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
+    }
+
+    signingConfigs {
+        create("module") {
+            storeFile = rootProject.file("keystore/***REMOVED***.jks")
+            storePassword = "***REMOVED***"
+            keyAlias = "betterchudcord"
+            keyPassword = "***REMOVED***"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("module")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("module")
         }
     }
 

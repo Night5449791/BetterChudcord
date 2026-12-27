@@ -1,64 +1,67 @@
 # BetterChudcord
 
-一个面向官方 Discord Android（`com.discord`）的 LSPosed 模块：不修改 APK，在进程内先注入自己的 Hermes JS bundle，再加载 Discord 原版 bundle。整体思路类似 RevengeXposed / Equicord：JS 侧提供 Metro 模块查找、方法补丁、设置持久化和内置增强，Kotlin 侧负责注入与少量原生 hook。
+An LSPosed module for the official Discord Android app (`com.discord`) that adds Equicord-style enhancements without modifying the APK. It injects its own Hermes JS bundle before Discord's React Native bundle, hooks the public `JSBundleLoader` factory methods to get there, and adds a few native tweaks in Kotlin.
 
-基线：Discord `359.20 - Stable`（versionCode `359020`），Hermes HBC 98。
+Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
 
-## 功能
+## Features
 
-- **No Track**（默认开启）：JS 侧屏蔽 `initSentry` / analytics `track`；原生侧屏蔽 Sentry 初始化、AppsFlyer `start` 与 libdiscore 崩溃上报。
-- **Developer Settings**：让 `DeveloperExperimentStore.isDeveloper` 返回设置值，打开 Discord 开发者实验设置。
-- **Silent Typing**：屏蔽 `startTyping` / `stopTyping` / `sendTyping`。
-- **AMOLED Theme**（实验性）：尝试基于 `SemanticColor` 模块生成纯黑深色主题，失败时自动跳过。
-- **Animation Speed**：原生 hook `ValueAnimator.setDuration` / `Animation.setDuration`，按设置缩放动画时长。
-- **BetterChudcord 设置页**：注入 Discord 设置列表，新增 BetterChudcord 分类与开关页。
-- **外部插件**：支持从 Discord 文件目录加载简单 JS 插件，见下文。
+- **No Track** (on by default): blocks Sentry / analytics `initSentry` and `track` calls from JS; blocks Sentry initialization, AppsFlyer `start`, and libdiscore crash-reporting hooks natively.
+- **Developer Settings**: makes `DeveloperExperimentStore.isDeveloper` follow the setting so Discord developer experiment settings can be opened.
+- **Silent Typing**: suppresses `startTyping`, `stopTyping`, and `sendTyping`.
+- **AMOLED Theme** (experimental): best-effort pure-black dark theme built from the `SemanticColor` module; skipped if the module is not available.
+- **Animation Speed**: native hooks on `ValueAnimator.setDuration` and `Animation.setDuration`, scaled from the setting.
+- **BetterChudcord settings page**: injects a BetterChudcord section and toggle page into Discord settings.
+- **External plugins**: loads small JS plugin files from Discord's files directory.
 
-## 目录结构
+## Project layout
 
 ```
-app/                     Android / LSPosed 模块（Kotlin）
+app/                     Android / LSPosed module (Kotlin)
   src/main/kotlin/...    Main.kt, NativeTweaks.kt, NativeSettings.kt
-  src/main/assets/       xposed_init, betterchudcord.bundle（构建产物）
-bundle/                  JS bundle 源码（esbuild + hermes-compiler）
-  src/metro.js           Metro __d/__r hook、模块查找、factory 包装
+  src/main/assets/       xposed_init, betterchudcord.bundle (build output)
+bundle/                  JS bundle source (esbuild + hermes-compiler)
+  src/metro.js           __d / __r hooks, module registry, finders
   src/patcher.js         before / after / instead
-  src/storage.js         设置读写（Discord 文件目录）
-  src/runtime.js         内置增强、AMOLED、外部插件、设置 UI 调度
-  src/ui/settings.js     Discord 设置页注入
-.github/workflows/       CI：构建 Hermes bundle + debug APK
+  src/storage.js         settings persistence in Discord's files dir
+  src/runtime.js         built-in patches, AMOLED, external plugins, settings UI
+  src/ui/settings.js     Discord settings page injection
+keystore/                fixed module signing key (self-use, non-secret)
+.github/workflows/       CI: build Hermes bundle + debug APK
 ```
 
-## 构建
+## Build
 
-要求：Node.js 20+、JDK 17+、Android SDK（platform 36、build-tools 36.0.0）。
+Requirements: Node.js 20+, JDK 17+, Android SDK (platform 36, build-tools 36.0.0).
 
 ```bash
 cd bundle
 npm ci
-npm run build          # 生成 app/src/main/assets/betterchudcord.bundle
+npm run build          # writes app/src/main/assets/betterchudcord.bundle
 
 cd ..
 ./gradlew :app:assembleDebug
 ```
 
-APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
+Output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-也可以直接推送到 GitHub，由 `.github/workflows/build.yml` 自动构建并上传 `BetterChudcord-debug` artifact。
+Pushing to `master`/`main` runs `.github/workflows/build.yml`, which rebuilds the Hermes bundle, builds the APK, and uploads the `BetterChudcord-debug` artifact.
 
-## 安装
+## Install
 
-1. 安装 debug APK。
-2. 在 LSPosed / Vector 等管理器中启用 **BetterChudcord**。
-3. 作用域勾选 **Discord（com.discord）**。
-4. 重启 Discord（或重启设备）。
+1. Install the debug APK.
+2. Enable **BetterChudcord** in LSPosed / Vector.
+3. Scope it to **Discord (`com.discord`)**.
+4. Restart Discord (or reboot the device).
 
-## 设置
+Debug builds show a `BetterChudcord JS injected` toast on startup after the bundle is injected.
 
-- 设置页：Discord 设置 → 找到 **BetterChudcord** 分类。
-- 设置文件：`/data/data/com.discord/files/betterchudcord/settings.json`
+## Settings
 
-默认值：
+- UI: Discord Settings -> **BetterChudcord** section.
+- File: `/data/data/com.discord/files/betterchudcord/settings.json`
+
+Defaults:
 
 ```json
 {
@@ -71,20 +74,20 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 }
 ```
 
-`animationSpeed` 原生侧每秒左右重读一次，取值限制在 `0.1`–`5`。
+The native animation hook re-reads `animationSpeed` about once per second and clamps it to `0.1`–`5`.
 
-## 外部插件
+## External plugins
 
-将 JS 文件放到：
+Put JS files in:
 
 ```
 /data/data/com.discord/files/betterchudcord/plugins/<file>.js
 ```
 
-在 `settings.json` 的 `externalPlugins` 里填入文件名，例如 `["example.js"]`。插件源码格式：
+List the filenames in `settings.json` under `externalPlugins`, for example `["example.js"]`. A plugin file is a function body that returns `onLoad` / `onUnload`:
 
 ```js
-// 文件内容是一个函数体，返回 onLoad / onUnload
+// file contents
 return {
     onLoad: function () {
         var api = betterchudcord;
@@ -95,7 +98,7 @@ return {
 };
 ```
 
-注入到插件的 `betterchudcord` API：
+Injected `betterchudcord` API:
 
 - `betterchudcord.metro`: `findByProps`, `findByPropsAll`, `findByName`, `findByStoreName`, `findAllByProps`, `requireModule`, `forEachModule`, `addModuleHook`
 - `betterchudcord.patcher`: `before`, `after`, `instead`
@@ -103,14 +106,21 @@ return {
 - `betterchudcord.native`: `getNativeModule`, `readFileText`, `writeFileText`, `documentsDir`
 - `betterchudcord.log`, `betterchudcord.warn`
 
-## 已知限制
+## How injection works
 
-- 当前只在静态层面验证：JS bundle 可编译为 HBC 98，Android 工程通过 CI 编译；**尚未在真机/模拟器上验证 Discord 内实际效果**。
-- Discord 升级后 R8 混淆名、Metro 模块结构或 `SemanticColor` 结构可能变化；DexKit 用于定位 `JSBundleLoaderDelegate`，失败时回退到已知类名。
-- AMOLED 为实验性补丁，只修改深色背景相关 semantic token，不保证所有页面完全纯黑。
-- 设置页依赖 Discord 设置模块（`SETTING_RENDERER_CONFIG`、`createList`、`SettingsRootNavigationRef` 等）；找不到时会静默跳过，仍可通过 `settings.json` 修改设置。
-- 仅支持主进程，`:phoenix` 重启进程不重复注入。
+- Kotlin hooks React Native's public `com.facebook.react.bridge.JSBundleLoader` factory methods (`createAssetLoader`, `createFileLoader`, etc.) and hooks `loadScript` on the returned loader instance. The loader is asked to load `assets://betterchudcord.bundle` from the module APK before Discord's own bundle runs.
+- The JS bundle intercepts Metro's `__d` definition function. Discord 361.5 calls `__d(global, factory, moduleId, dependencyMap)` and keeps its module map private (its `__c` is `clear()`, not a getter), so BetterChudcord records every definition and wraps each factory itself. Finders and module hooks operate on this captured registry.
+- The JS bundle intercepts `__r(0)` to initialize before Discord's entry module runs.
 
-## 参考与许可
+## Known limitations
 
-设计参考了 RevengeXposed / Revenge、ShiggyXposed、Vendetta/Bunny 的加载与 Metro 模块查找方式，以及 Equicord/Vencord 的插件化思路。本项目采用 GPL-3.0。
+- Only static/build verification and basic runtime smoke checks have been done; every feature has not been exhaustively verified in the live UI.
+- Discord updates can change R8 names, Metro internals, or `SemanticColor` structure. The loader hooks target public React Native classes rather than obfuscated names, but future RN/Discord changes may still require updates.
+- AMOLED is experimental and only rewrites dark background semantic tokens; it may not cover every screen.
+- The settings page depends on Discord settings modules (`SETTING_RENDERER_CONFIG`, `createList`, `getRootNavigationRef`, `NavigationContainer`); if they are missing it logs a diagnostic and skips the UI, while `settings.json` remains editable.
+- Only the main process is hooked; Discord's `:phoenix` restart process is ignored.
+- The keystore in `keystore/***REMOVED***.jks` is a self-use module key (password `***REMOVED***`) kept in the repo so CI builds keep a stable signature for in-place updates. It is not intended for publishing to any app store.
+
+## Credits and license
+
+Design inspired by RevengeXposed / Revenge, ShiggyXposed, Vendetta/Bunny, and Equicord/Vencord. Licensed under GPL-3.0.

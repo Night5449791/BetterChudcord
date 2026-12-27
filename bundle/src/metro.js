@@ -3,25 +3,15 @@ import { log } from "./log.js";
 var realRequire = null;
 var readyHandler = null;
 var prepared = false;
-var wrapped = false;
 var moduleHooks = [];
 var blacklist = {};
+var definitions = {};
+var defineCount = 0;
+var originalDefine = null;
 
 function getWindow() {
     if (typeof window !== "undefined") return window;
     return globalThis;
-}
-
-function toObjectMap(value) {
-    if (!value) return value;
-    if (typeof Map !== "undefined" && value instanceof Map) {
-        var obj = {};
-        value.forEach(function (v, k) {
-            obj[k] = v;
-        });
-        return obj;
-    }
-    return value;
 }
 
 export function setReadyHandler(handler) {
@@ -37,20 +27,7 @@ export function addModuleHook(hook) {
 }
 
 export function getModulesObject() {
-    var w = getWindow();
-    try {
-        if (w.modules) {
-            w.modules = toObjectMap(w.modules);
-            return w.modules;
-        }
-        if (typeof w.__c === "function") {
-            w.modules = toObjectMap(w.__c());
-            return w.modules;
-        }
-    } catch (e) {
-        log("getModulesObject failed", e);
-    }
-    return null;
+    return definitions;
 }
 
 function notifyModuleLoaded(id, exports) {
@@ -64,47 +41,10 @@ function notifyModuleLoaded(id, exports) {
 }
 
 export function notifyAllInitialized() {
-    var mods = getModulesObject();
-    if (!mods) return;
-    var keys = Object.keys(mods);
+    var keys = Object.keys(definitions);
     for (var i = 0; i < keys.length; i++) {
-        var key = keys[i];
-        var mod = mods[key];
-        try {
-            if (mod && mod.isInitialized && mod.publicModule && mod.publicModule.exports) {
-                notifyModuleLoaded(Number(key), mod.publicModule.exports);
-            }
-        } catch (e) {}
-    }
-}
-
-export function wrapFactories() {
-    if (wrapped) return;
-    var mods = getModulesObject();
-    if (!mods) return;
-    wrapped = true;
-
-    var keys = Object.keys(mods);
-    for (var i = 0; i < keys.length; i++) {
-        (function (key) {
-            var mod = mods[key];
-            if (!mod) return;
-            if (typeof mod.factory !== "function" || mod.factory.__bcWrapped) return;
-
-            var original = mod.factory;
-            var wrapper = function () {
-                var args = arguments;
-                var result = original.apply(this, args);
-                try {
-                    var moduleObject = args[4] || mod.publicModule;
-                    var exports = moduleObject && moduleObject.exports;
-                    if (exports) notifyModuleLoaded(Number(key), exports);
-                } catch (e) {}
-                return result;
-            };
-            wrapper.__bcWrapped = true;
-            mod.factory = wrapper;
-        })(keys[i]);
+        var def = definitions[keys[i]];
+        if (def && def.exports) notifyModuleLoaded(def.rawId, def.exports);
     }
 }
 
@@ -119,28 +59,26 @@ export function isBadExports(exports) {
 }
 
 export function requireModule(id) {
-    var numeric = Number(id);
     if (!realRequire) return undefined;
-    if (!numeric || isNaN(numeric)) return undefined;
-    if (blacklist[numeric]) return undefined;
+    var key = String(id);
+    var def = definitions[key];
+    if (!def) return undefined;
+    if (blacklist[key]) return undefined;
     try {
-        return realRequire(numeric);
+        return realRequire(def.rawId);
     } catch (e) {
-        blacklist[numeric] = true;
+        blacklist[key] = true;
         return undefined;
     }
 }
 
 export function forEachModule(callback) {
-    var mods = getModulesObject();
-    if (!mods) return;
-    var keys = Object.keys(mods);
+    var keys = Object.keys(definitions);
     for (var i = 0; i < keys.length; i++) {
-        var id = Number(keys[i]);
-        if (!id || isNaN(id)) continue;
-        var exports = requireModule(id);
+        var key = keys[i];
+        var exports = requireModule(key);
         if (isBadExports(exports)) continue;
-        if (callback(id, exports) === false) return;
+        if (callback(definitions[key].rawId, exports) === false) return;
     }
 }
 
@@ -224,12 +162,88 @@ export function findByStoreName(name) {
     }, false);
 }
 
+function findModuleObject(args) {
+    for (var i = 0; i < args.length; i++) {
+        var value = args[i];
+        if (value && typeof value === "object" && Object.prototype.hasOwnProperty.call(value, "exports")) {
+            return value;
+        }
+    }
+    return null;
+}
+
+function findFactoryIndex(args) {
+    for (var i = 0; i < args.length; i++) {
+        if (typeof args[i] === "function") return i;
+    }
+    return -1;
+}
+
+function findModuleId(args, factoryIndex) {
+    // Modern Metro: __d(global, factory, moduleId, dependencyMap)
+    // Legacy Metro: __d(factory, moduleId, dependencyMap, verboseName)
+    for (var i = factoryIndex + 1; i < args.length; i++) {
+        if (typeof args[i] === "number") return args[i];
+    }
+    for (var j = 0; j < args.length; j++) {
+        if (typeof args[j] === "number") return args[j];
+    }
+    for (var k = factoryIndex + 1; k < args.length; k++) {
+        if (typeof args[k] === "string") return args[k];
+    }
+    return null;
+}
+
+function findDependencyMap(args) {
+    for (var i = 0; i < args.length; i++) {
+        if (Array.isArray(args[i])) return args[i];
+    }
+    return null;
+}
+
+function wrapDefine(original) {
+    return function defineProxy() {
+        var args = Array.prototype.slice.call(arguments);
+        var factoryIndex = findFactoryIndex(args);
+        var id = factoryIndex >= 0 ? findModuleId(args, factoryIndex) : null;
+
+        if (factoryIndex >= 0 && id !== null && id !== undefined) {
+            var factory = args[factoryIndex];
+            var key = String(id);
+            if (!definitions[key]) {
+                var wrappedFactory = function () {
+                    var result = factory.apply(this, arguments);
+                    try {
+                        var moduleObject = findModuleObject(arguments);
+                        if (moduleObject) {
+                            var def = definitions[key];
+                            if (def) def.exports = moduleObject.exports;
+                            if (moduleObject.exports) notifyModuleLoaded(id, moduleObject.exports);
+                        }
+                    } catch (e) {
+                        log("module patch failed", e);
+                    }
+                    return result;
+                };
+                definitions[key] = {
+                    rawId: id,
+                    factory: wrappedFactory,
+                    dependencyMap: findDependencyMap(args),
+                    exports: null
+                };
+                args[factoryIndex] = wrappedFactory;
+                defineCount++;
+            }
+        }
+        return original.apply(this, args);
+    };
+}
+
 export function getDebugState() {
-    var mods = getModulesObject();
-    var keys = mods ? Object.keys(mods) : [];
+    var keys = Object.keys(definitions);
     return {
         hasRequire: typeof realRequire === "function",
-        hasModules: !!mods,
+        defineCount: defineCount,
         moduleCount: keys.length,
         sampleKeys: keys.slice(0, 5)
     };
@@ -238,7 +252,6 @@ export function getDebugState() {
 export function prepare() {
     if (prepared) return;
     prepared = true;
-    wrapFactories();
     try {
         if (readyHandler) readyHandler();
     } catch (e) {
@@ -263,15 +276,15 @@ export function installMetroHooks() {
         Object.defineProperty(globalThis, "__d", {
             configurable: true,
             get: function () {
-                try {
-                    if (w.Object && !w.modules && typeof w.__c === "function") {
-                        w.modules = toObjectMap(w.__c());
-                    }
-                } catch (e) {}
                 return dValue;
             },
             set: function (value) {
-                dValue = value;
+                if (typeof value === "function") {
+                    originalDefine = value;
+                    dValue = wrapDefine(value);
+                } else {
+                    dValue = value;
+                }
             }
         });
     } catch (e) {
