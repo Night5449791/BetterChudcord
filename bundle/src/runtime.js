@@ -239,10 +239,10 @@ function loadExternalPlugins(api) {
                         var module = { exports: {} };
                         var requireFn = createCompatRequire();
                         var fn = new Function(
-                            "require", "module", "exports", "betterchudcord", "definePlugin", "definePluginSettings",
+                            "require", "module", "exports", "betterchudcord",
                             source
                         );
-                        fn(requireFn, module, module.exports, api, equicord.definePlugin, equicord.definePluginSettings);
+                        fn(requireFn, module, module.exports, api);
                         var exported = module.exports;
                         if (exported && exported.__esModule && exported.default) exported = exported.default;
                         if (exported && !exported.name && exported.default && exported.default.name) exported = exported.default;
