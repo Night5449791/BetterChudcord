@@ -285,6 +285,46 @@ function scheduleSettingsUI(api) {
     setTimeout(attempt, 1500);
 }
 
+function probeModules() {
+    var candidates = [
+        ["typing", ["getTypingUsers"]],
+        ["platform", ["getPlatform"]],
+        ["mention", ["shouldMention"]],
+        ["replyMention", ["replyMention"]],
+        ["moment", ["relativeTimeRounding"]],
+        ["pending", ["getPendingCount"]],
+        ["msgReq", ["getMessageRequestsCount"]],
+        ["experiment", ["getExperiment"]],
+        ["userExperiment", ["getUserExperiment"]],
+        ["semantic", ["SemanticColor"]],
+        ["typingStart", ["startTyping", "stopTyping"]],
+        ["developer", ["isDeveloper"]],
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+        var label = candidates[i][0];
+        var props = candidates[i][1];
+        var mod = null;
+        try {
+            mod = findByProps.apply(null, props);
+        } catch (e) {}
+        if (!mod) {
+            log("probe " + label + " = missing");
+            continue;
+        }
+        var keys = [];
+        try {
+            keys = Object.keys(mod).slice(0, 40);
+        } catch (e) {}
+        var desc = [];
+        for (var j = 0; j < keys.length; j++) {
+            var k = keys[j];
+            var v = mod[k];
+            desc.push(k + ":" + typeof v);
+        }
+        log("probe " + label + " = " + desc.join(","));
+    }
+}
+
 export function initRuntime() {
     if (initialized) return;
     initialized = true;
@@ -301,6 +341,7 @@ export function initRuntime() {
         loadExternalPlugins(api);
         scheduleSettingsUI(api);
         log("runtime initialized " + JSON.stringify(getDebugState()));
+        setTimeout(function () { probeModules(); }, 2500);
     }).catch(function (e) {
         warn("settings load failed", e);
         loadExternalPlugins(api);
