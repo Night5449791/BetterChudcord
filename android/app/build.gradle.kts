@@ -1,11 +1,21 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("kotlin-android")
+    id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
     namespace = "com.betterchudcord.xposed"
     compileSdk = 36
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 
     defaultConfig {
         applicationId = "com.betterchudcord.xposed"
@@ -17,7 +27,7 @@ android {
 
     signingConfigs {
         create("module") {
-            storeFile = rootProject.file("keystore/***REMOVED***.jks")
+            storeFile = file("../../keystore/***REMOVED***.jks")
             storePassword = "***REMOVED***"
             keyAlias = "betterchudcord"
             keyPassword = "***REMOVED***"
@@ -25,27 +35,17 @@ android {
     }
 
     buildTypes {
-        debug {
+        getByName("debug") {
             signingConfig = signingConfigs.getByName("module")
         }
-        release {
-            isMinifyEnabled = false
+        getByName("release") {
             signingConfig = signingConfigs.getByName("module")
         }
     }
+}
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    buildFeatures {
-        buildConfig = true
-    }
+flutter {
+    source = "../.."
 }
 
 dependencies {

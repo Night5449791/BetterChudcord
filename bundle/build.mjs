@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const outJs = path.join(__dirname, "dist", "betterchudcord.js");
-const outBundle = path.join(repoRoot, "app", "src", "main", "assets", "betterchudcord.bundle");
+const outBundle = path.join(repoRoot, "android", "app", "src", "main", "assets", "betterchudcord.bundle");
 
 mkdirSync(path.dirname(outJs), { recursive: true });
 mkdirSync(path.dirname(outBundle), { recursive: true });

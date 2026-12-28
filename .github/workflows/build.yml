@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -39,7 +39,7 @@ jobs:
           cd bundle
           npm ci
           npm run build
-          test -s ../app/src/main/assets/betterchudcord.bundle
+          test -s ../android/app/src/main/assets/betterchudcord.bundle
 
       - name: Set up Android SDK
         run: |
@@ -86,22 +86,36 @@ jobs:
           export BINDGEN_EXTRA_CLANG_ARGS="$BINDGEN_ARGS"
           export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="$BINDGEN_ARGS"
           cargo build --manifest-path phoenix/Cargo.toml --release --target aarch64-linux-android
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          cp phoenix/target/aarch64-linux-android/release/libbetterchudcord.so app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
-          test -s app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
-          ls -lh app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp phoenix/target/aarch64-linux-android/release/libbetterchudcord.so android/app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
+          test -s android/app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
+          ls -lh android/app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          build-root-directory: android
 
-      - name: Assemble debug APK
+      - name: Build Flutter module APK
         run: |
-          chmod +x ./gradlew
-          ./gradlew :app:assembleDebug --stacktrace
+          FLUTTER_SDK="$(dirname "$(dirname "$(which flutter)")")"
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "flutter.sdk=$FLUTTER_SDK"
+          } > android/local.properties
+          flutter pub get
+          chmod +x android/gradlew
+          flutter build apk --debug --target-platform android-arm64
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BetterChudcord-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error

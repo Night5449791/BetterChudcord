@@ -4,7 +4,7 @@ use std::path::Path;
 
 fn main() {
     let root = env::var("CARGO_MANIFEST_DIR").unwrap();
-    let plugins = Path::new(&root).join("../app/src/main/assets/phoenix-plugins");
+    let plugins = Path::new(&root).join("../android/app/src/main/assets/phoenix-plugins");
     println!("cargo:rerun-if-changed={}", plugins.display());
 
     let mut files = Vec::new();

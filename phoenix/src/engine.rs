@@ -12,10 +12,10 @@ use crate::{hooks, host, log};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_plugins.rs"));
 
-const PRELUDE: &str = include_str!("../../app/src/main/assets/phoenix/prelude.js");
-const POLYFILLS: &str = include_str!("../../app/src/main/assets/phoenix/polyfills.js");
-const HOST_JS: &str = include_str!("../../app/src/main/assets/phoenix/host.js");
-const API_JS: &str = include_str!("../../app/src/main/assets/phoenix/betterchudcord.js");
+const PRELUDE: &str = include_str!("../../android/app/src/main/assets/phoenix/prelude.js");
+const POLYFILLS: &str = include_str!("../../android/app/src/main/assets/phoenix/polyfills.js");
+const HOST_JS: &str = include_str!("../../android/app/src/main/assets/phoenix/host.js");
+const API_JS: &str = include_str!("../../android/app/src/main/assets/phoenix/betterchudcord.js");
 
 static PRELUDE_SCRIPT: LazyLock<String> = LazyLock::new(|| format!("{POLYFILLS}\n{PRELUDE}\n"));
 

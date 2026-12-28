@@ -6,12 +6,17 @@ build/
 local.properties
 *.apk
 *.aab
-
 # JS bundle deps/output
 bundle/node_modules/
 bundle/dist/
-
 # Rust
 phoenix/target/
 # Native build output
-app/src/main/jniLibs/
+android/app/src/main/jniLibs/
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+android/local.properties
+android/.gradle/
