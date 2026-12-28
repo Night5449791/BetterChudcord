@@ -138,6 +138,7 @@ class SettingsActivity : Activity() {
             }
         }
         prefs.edit().putString(ClientMode.KEY, mode).commit()
+        App.pushClientMode(mode)
         updateStatus(mode)
         val label = if (mode == ClientMode.PHOENIX) "Phoenix" else "ReactJS"
         Toast.makeText(this, "Saved: $label", Toast.LENGTH_SHORT).show()

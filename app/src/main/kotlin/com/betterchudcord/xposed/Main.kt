@@ -108,7 +108,10 @@ class Main : XposedModule() {
         }.onFailure {
             log(Log.WARN, TAG, "read remote client mode failed: $it")
         }.getOrNull()
-        if (mode != ClientMode.LEGACY && mode != ClientMode.PHOENIX) return
+        if (mode != ClientMode.LEGACY && mode != ClientMode.PHOENIX) {
+            log(Log.INFO, TAG, "native client mode not set ($mode)")
+            return
+        }
 
         val prefs = ctx.getSharedPreferences("discord_fat_client", Context.MODE_PRIVATE)
         if (prefs.getString("launch_client", null) == mode) return
