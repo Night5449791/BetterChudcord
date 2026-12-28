@@ -60,6 +60,15 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Install libclang for rquickjs bindgen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
+          LIBCLANG=$(find /usr/lib -name 'libclang.so' | head -1)
+          if [ -n "$LIBCLANG" ]; then
+            echo "LIBCLANG_PATH=$(dirname "$LIBCLANG")" >> "$GITHUB_ENV"
+          fi
+
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
