@@ -1,6 +1,8 @@
 package com.betterchudcord.xposed
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
@@ -33,6 +35,8 @@ class Main : XposedModule() {
     private val nativeAccessBypassLoaded = AtomicBoolean(false)
 
     private val bundleExtracted = AtomicBoolean(false)
+
+    private val clientModeApplied = AtomicBoolean(false)
 
     @Volatile
     private var extractedBundlePath: String? = null
@@ -72,9 +76,50 @@ class Main : XposedModule() {
 
         log(Log.INFO, TAG, "loading in ${param.packageName} (libxposed api ${getApiVersion()})")
 
+        hookClientMode()
         installPhoenixAccessBypass(dataDir, path)
         hookScriptLoader(param.classLoader)
         NativeTweaks.install(this, param.classLoader)
+    }
+
+    /**
+     * Reads the native launcher setting from [ClientModeProvider] and applies it to Discord's
+     * own launch-client preference before Discord decides whether to start ReactJS or Phoenix.
+     */
+    private fun hookClientMode() {
+        runCatching {
+            val attach = Class.forName("android.content.ContextWrapper")
+                .getDeclaredMethod("attachBaseContext", Context::class.java)
+            hook(attach).intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val base = chain.getArg(0) as? Context
+                    val result = chain.proceed()
+                    if (base != null && clientModeApplied.compareAndSet(false, true)) {
+                        runCatching { applyClientMode(base) }
+                            .onFailure { log(Log.WARN, TAG, "apply client mode failed: $it") }
+                    }
+                    return result
+                }
+            })
+        }.onFailure { log(Log.WARN, TAG, "client mode context hook unavailable: $it") }
+    }
+
+    private fun applyClientMode(ctx: Context) {
+        val uri = Uri.parse("content://${ClientMode.AUTHORITY}")
+        val reply = runCatching {
+            ctx.contentResolver.call(uri, ClientMode.METHOD_GET, null, null)
+        }.getOrNull()
+        val mode = reply?.getString(ClientMode.KEY)
+        if (mode != ClientMode.LEGACY && mode != ClientMode.PHOENIX) return
+
+        val prefs = ctx.getSharedPreferences("discord_fat_client", Context.MODE_PRIVATE)
+        if (prefs.getString("launch_client", null) == mode) return
+        val committed = prefs.edit()
+            .putString("launch_client", mode)
+            .putString("last_launch_client", mode)
+            .putInt("phoenix_crash_loop_count", 0)
+            .commit()
+        log(Log.INFO, TAG, "applied native client mode: $mode (commit=$committed)")
     }
 
     /**
