@@ -1,8 +1,8 @@
 package com.betterchudcord.xposed
 
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
+import android.util.Log
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -13,47 +13,54 @@ import java.util.concurrent.atomic.AtomicBoolean
 object NativeTweaks {
     private const val TAG = "BetterChudcord"
 
-    fun install(classLoader: ClassLoader) {
-        installNoTrack(classLoader)
-        installAnimationHooks(classLoader)
+    fun install(module: XposedModule, classLoader: ClassLoader) {
+        installNoTrack(module, classLoader)
+        installAnimationHooks(module)
     }
 
-    private fun installNoTrack(classLoader: ClassLoader) {
+    private fun info(module: XposedModule, message: String) {
+        module.log(Log.INFO, TAG, message)
+    }
+
+    private fun warn(module: XposedModule, message: String, error: Throwable? = null) {
+        if (error == null) {
+            module.log(Log.WARN, TAG, message)
+        } else {
+            module.log(Log.WARN, TAG, message, error)
+        }
+    }
+
+    private fun installNoTrack(module: XposedModule, classLoader: ClassLoader) {
         runCatching {
-            XposedHelpers.findAndHookMethod(
-                "io.sentry.android.core.SentryInitProvider",
-                classLoader,
-                "onCreate",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        param.result = true
-                    }
-                },
-            )
-            XposedBridge.log("$TAG: SentryInitProvider blocked")
-        }.onFailure { XposedBridge.log("$TAG: Sentry hook unavailable: $it") }
+            val sentry = classLoader.loadClass("io.sentry.android.core.SentryInitProvider")
+            val onCreate = sentry.getDeclaredMethod("onCreate")
+            module.hook(onCreate).intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? = true
+            })
+            info(module, "SentryInitProvider blocked")
+        }.onFailure { warn(module, "Sentry hook unavailable", it) }
 
         runCatching {
             val appsFlyer = classLoader.loadClass("com.appsflyer.AppsFlyerLib")
             val getInstance = appsFlyer.getDeclaredMethod("getInstance")
             val hooked = AtomicBoolean(false)
-            XposedBridge.hookMethod(getInstance, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    val impl = param.result?.javaClass ?: return
-                    if (!hooked.compareAndSet(false, true)) return
+            module.hook(getInstance).intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val result = chain.proceed()
+                    val impl = result?.javaClass ?: return result
+                    if (!hooked.compareAndSet(false, true)) return result
                     impl.declaredMethods.filter { it.name == "start" }.forEach { method ->
                         runCatching {
-                            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                                override fun beforeHookedMethod(p: MethodHookParam) {
-                                    p.result = null
-                                }
+                            module.hook(method).intercept(object : XposedInterface.Hooker {
+                                override fun intercept(inner: XposedInterface.Chain): Any? = null
                             })
-                        }
+                        }.onFailure { warn(module, "AppsFlyer start hook failed", it) }
                     }
+                    return result
                 }
             })
-            XposedBridge.log("$TAG: AppsFlyerLib.start blocked")
-        }.onFailure { XposedBridge.log("$TAG: AppsFlyer hook unavailable: $it") }
+            info(module, "AppsFlyerLib.start blocked")
+        }.onFailure { warn(module, "AppsFlyer hook unavailable", it) }
 
         runCatching {
             val crashReporting = classLoader.loadClass("com.discord.crash_reporting.CrashReporting")
@@ -61,38 +68,34 @@ object NativeTweaks {
                 .filter { it.name == "libdiscoreAddBreadcrumb" || it.name == "libdiscoreEmitRustPanic" }
                 .forEach { method ->
                     val returnsString = method.returnType == String::class.java
-                    XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            param.result = if (returnsString) "" else null
-                        }
+                    module.hook(method).intercept(object : XposedInterface.Hooker {
+                        override fun intercept(chain: XposedInterface.Chain): Any? =
+                            if (returnsString) "" else null
                     })
                 }
-            XposedBridge.log("$TAG: libdiscore crash reporting hooks installed")
-        }.onFailure { XposedBridge.log("$TAG: CrashReporting hooks unavailable: $it") }
+            info(module, "libdiscore crash reporting hooks installed")
+        }.onFailure { warn(module, "CrashReporting hooks unavailable", it) }
     }
 
-    private fun installAnimationHooks(classLoader: ClassLoader) {
-        hookDuration("android.animation.ValueAnimator", classLoader)
-        hookDuration("android.view.animation.Animation", classLoader)
+    private fun installAnimationHooks(module: XposedModule) {
+        hookDuration(module, "android.animation.ValueAnimator")
+        hookDuration(module, "android.view.animation.Animation")
     }
 
-    private fun hookDuration(className: String, classLoader: ClassLoader) {
+    private fun hookDuration(module: XposedModule, className: String) {
         runCatching {
-            XposedHelpers.findAndHookMethod(
-                className,
-                classLoader,
-                "setDuration",
-                Long::class.javaPrimitiveType,
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val scale = NativeSettings.animationScale()
-                        if (scale == 1f) return
-                        val duration = param.args.firstOrNull() as? Long ?: return
-                        if (duration <= 0L) return
-                        param.args[0] = (duration * scale).toLong().coerceAtLeast(1L)
-                    }
-                },
-            )
-        }.onFailure { XposedBridge.log("$TAG: animation hook $className unavailable: $it") }
+            val cls = Class.forName(className)
+            val setDuration = cls.getDeclaredMethod("setDuration", Long::class.javaPrimitiveType)
+            module.hook(setDuration).intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val scale = NativeSettings.animationScale()
+                    if (scale == 1f) return chain.proceed()
+                    val duration = chain.getArg(0) as? Long ?: return chain.proceed()
+                    if (duration <= 0L) return chain.proceed()
+                    val scaled = (duration * scale).toLong().coerceAtLeast(1L)
+                    return chain.proceed(arrayOf<Any?>(scaled))
+                }
+            })
+        }.onFailure { warn(module, "animation hook $className unavailable", it) }
     }
 }

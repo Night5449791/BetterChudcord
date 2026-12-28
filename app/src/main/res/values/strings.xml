@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">BetterChudcord</string>
+    <string name="xposed_description">Discord enhancements via LSPosed by Night5449791</string>
 </resources>

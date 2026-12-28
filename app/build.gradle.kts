@@ -11,8 +11,8 @@ android {
         applicationId = "com.betterchudcord.xposed"
         minSdk = 24
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.4.2"
+        versionCode = 20
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -49,5 +49,5 @@ android {
 }
 
 dependencies {
-    compileOnly("de.robv.android.xposed:api:82")
+    compileOnly("io.github.libxposed:api:102.0.0")
 }

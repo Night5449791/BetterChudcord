@@ -1,90 +1,96 @@
 package com.betterchudcord.xposed
 
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.res.AssetManager
-import android.content.res.XModuleResources
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
+import android.util.Log
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedModuleInterface
 import java.io.File
-import java.util.zip.ZipFile
-import de.robv.android.xposed.IXposedHookLoadPackage
-import de.robv.android.xposed.IXposedHookZygoteInit
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
-import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.lang.reflect.Method
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.ZipFile
 
 /**
- * LSPosed entry point. Runs inside the main Discord process and injects the BetterChudcord
- * Hermes bundle before Discord's own React Native bundle is loaded.
+ * Modern libxposed (LSPosed API 102) entry point. Runs inside the main Discord process and injects
+ * the BetterChudcord Hermes bundle before Discord's own React Native bundle is loaded.
  *
  * Instead of relying on R8-obfuscated delegate class names, we hook the public React Native
- * JSBundleLoader factory methods. The returned loader object is asked to load our asset first,
- * then the original loadScript() call loads Discord's bundle.
+ * JSBundleLoader factory methods. The returned loader object is asked to load our extracted
+ * bundle file first, then the original loadScript() call loads Discord's bundle.
  */
-class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
+class Main : XposedModule() {
 
     private var modulePath: String? = null
 
-    @Volatile
-    private var appContext: Context? = null
+    private var appDataDir: String? = null
 
     private val hookedLoaderClasses: MutableSet<Class<*>> =
         Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
 
     private val nativeAccessBypassLoaded = AtomicBoolean(false)
 
+    private val bundleExtracted = AtomicBoolean(false)
+
+    @Volatile
+    private var extractedBundlePath: String? = null
+
+    private val injected = AtomicBoolean(false)
+
     private companion object {
         const val TAG = "BetterChudcord"
         const val TARGET_PACKAGE = "com.discord"
         const val BUNDLE_ASSET = "assets://betterchudcord.bundle"
+        const val BUNDLE_ASSET_ENTRY = "assets/betterchudcord.bundle"
         const val DELEGATE_CLASS = "com.facebook.react.bridge.JSBundleLoaderDelegate"
         const val LOADER_CLASS = "com.facebook.react.bridge.JSBundleLoader"
     }
 
-    override fun initZygote(startupParam: IXposedHookZygoteInit.StartupParam) {
-        modulePath = startupParam.modulePath
+    override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
+        // Framework injects into every process of the scoped package. Only the main Discord
+        // process should load this module; stop callbacks for :phoenix and other subprocesses.
+        if (param.processName != TARGET_PACKAGE) {
+            detach()
+        }
     }
 
-    override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
-        if (lpparam.packageName != TARGET_PACKAGE) return
-        // Discord's Phoenix restart process must not load a second copy.
-        if (lpparam.processName != lpparam.packageName) return
+    override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
+        if (param.packageName != TARGET_PACKAGE) return
 
-        val path = modulePath
-        if (path == null) {
-            XposedBridge.log("$TAG: modulePath is not initialized")
+        val path = runCatching { getModuleApplicationInfo().sourceDir }.getOrNull()
+        if (path.isNullOrEmpty()) {
+            log(Log.ERROR, TAG, "module sourceDir is unavailable")
             return
         }
+        modulePath = path
 
-        NativeSettings.filesDir = java.io.File(lpparam.appInfo.dataDir, "files")
-        XposedBridge.log("$TAG: loading in ${lpparam.processName}")
+        val dataDir = param.applicationInfo.dataDir
+        appDataDir = dataDir
+        NativeSettings.filesDir = File(dataDir, "files")
 
-        hookContext()
-        hookScriptLoader(lpparam.classLoader, path)
-        NativeTweaks.install(lpparam.classLoader)
+        log(Log.INFO, TAG, "loading in ${param.packageName} (libxposed api ${getApiVersion()})")
+
+        installPhoenixAccessBypass(dataDir, path)
+        hookScriptLoader(param.classLoader)
+        NativeTweaks.install(this, param.classLoader)
     }
 
     /**
      * Extracts and loads the small native helper that patches Discord's Phoenix
-     * ClientAccessGate selector in libapp.so. The helper polls for libapp.so,
-     * since Phoenix loads it lazily after this module is initialized.
+     * ClientAccessGate state in libapp.so. The helper polls for libapp.so, since
+     * Phoenix loads it lazily after this module is initialized.
      */
-    private fun installPhoenixAccessBypass(ctx: Context, modulePath: String) {
+    private fun installPhoenixAccessBypass(dataDir: String, modulePath: String) {
         if (!nativeAccessBypassLoaded.compareAndSet(false, true)) return
         if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-            XposedBridge.log("$TAG: Phoenix access bypass skipped (arm64-v8a not present)")
+            log(Log.INFO, TAG, "Phoenix access bypass skipped (arm64-v8a not present)")
             return
         }
         runCatching {
             val entryName = "lib/arm64-v8a/libbetterchudcord.so"
-            val outDir = File(ctx.codeCacheDir, "betterchudcord-native")
+            val outDir = File(dataDir, "code_cache/betterchudcord-native")
             outDir.mkdirs()
             val outFile = File(outDir, "libbetterchudcord.so")
             ZipFile(modulePath).use { zip ->
@@ -95,45 +101,52 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
             }
             outFile.setReadable(true, false)
             System.load(outFile.absolutePath)
-            XposedBridge.log("$TAG: Phoenix access bypass native loaded")
-        }.onFailure { XposedBridge.log("$TAG: Phoenix access bypass native load failed: $it") }
+            log(Log.INFO, TAG, "Phoenix access bypass native loaded")
+        }.onFailure { log(Log.WARN, TAG, "Phoenix access bypass native load failed: $it") }
     }
 
-    private fun hookContext() {
-        runCatching {
-            val attach = ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
-            attach.isAccessible = true
-            XposedBridge.hookMethod(attach, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    val ctx = param.args.firstOrNull() as? Context ?: return
-                    appContext = ctx.applicationContext ?: ctx
-                    runCatching { NativeSettings.filesDir = ctx.filesDir }
-                    modulePath?.let { installPhoenixAccessBypass(ctx, it) }
+    private fun ensureBundleExtracted(): String {
+        val existing = extractedBundlePath
+        if (existing != null) {
+            val file = File(existing)
+            if (file.isFile) return existing
+        }
+        val dataDir = appDataDir ?: error("app dataDir is unavailable")
+        val path = modulePath ?: error("module path is unavailable")
+        val outDir = File(dataDir, "code_cache/betterchudcord-bundle")
+        outDir.mkdirs()
+        val outFile = File(outDir, "betterchudcord.bundle")
+        if (bundleExtracted.compareAndSet(false, true) || !outFile.isFile) {
+            ZipFile(path).use { zip ->
+                val entry = zip.getEntry(BUNDLE_ASSET_ENTRY) ?: error("missing $BUNDLE_ASSET_ENTRY in module APK")
+                zip.getInputStream(entry).use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
                 }
-            })
-        }.onFailure { XposedBridge.log("$TAG: context hook failed: $it") }
+            }
+        }
+        outFile.setReadable(true, false)
+        extractedBundlePath = outFile.absolutePath
+        return outFile.absolutePath
     }
 
-    private fun hookScriptLoader(classLoader: ClassLoader, path: String) {
-        val resources by lazy { XModuleResources.createInstance(path, null) }
-        val injected = AtomicBoolean(false)
+    private fun hookScriptLoader(classLoader: ClassLoader) {
         val delegateClass = runCatching { classLoader.loadClass(DELEGATE_CLASS) }.getOrNull()
 
         fun inject(delegate: Any?) {
             if (delegate == null) return
             if (!injected.compareAndSet(false, true)) return
             try {
+                val bundlePath = ensureBundleExtracted()
                 val method = delegate.javaClass.getMethod(
-                    "loadScriptFromAssets",
-                    AssetManager::class.java,
+                    "loadScriptFromFile",
+                    String::class.java,
                     String::class.java,
                     Boolean::class.javaPrimitiveType,
                 )
-                method.invoke(delegate, resources.assets, BUNDLE_ASSET, true)
-                XposedBridge.log("$TAG: injected JS bundle via ${delegate.javaClass.name}")
-                showDebugToast("BetterChudcord JS injected")
+                method.invoke(delegate, bundlePath, BUNDLE_ASSET, true)
+                log(Log.INFO, TAG, "injected JS bundle via ${delegate.javaClass.name}")
             } catch (t: Throwable) {
-                XposedBridge.log("$TAG: JS bundle injection failed: $t")
+                log(Log.ERROR, TAG, "JS bundle injection failed: $t")
             }
         }
 
@@ -143,15 +156,16 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
             if (!hookedLoaderClasses.add(cls)) return
             runCatching {
                 val loadScript = cls.getMethod("loadScript", delegateClass)
-                XposedBridge.hookMethod(loadScript, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        inject(param.args.firstOrNull())
+                hook(loadScript).intercept(object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        inject(chain.getArg(0))
+                        return chain.proceed()
                     }
                 })
-                XposedBridge.log("$TAG: hooked ${cls.name}.loadScript")
+                log(Log.INFO, TAG, "hooked ${cls.name}.loadScript")
             }.onFailure {
                 hookedLoaderClasses.remove(cls)
-                XposedBridge.log("$TAG: failed to hook ${cls.name}.loadScript: $it")
+                log(Log.WARN, TAG, "failed to hook ${cls.name}.loadScript: $it")
             }
         }
 
@@ -162,11 +176,11 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
                 loaderClass,
                 "createAssetLoader",
                 arrayOf<Class<*>>(Context::class.java, String::class.java, Boolean::class.javaPrimitiveType!!),
-            ) { hookLoaderInstance(it.result) }
+            ) { hookLoaderInstance(it) }
 
             // createFileLoader(String)
             hookFactory(loaderClass, "createFileLoader", arrayOf(String::class.java)) {
-                hookLoaderInstance(it.result)
+                hookLoaderInstance(it)
             }
 
             // createFileLoader(String, String, boolean)
@@ -174,23 +188,23 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
                 loaderClass,
                 "createFileLoader",
                 arrayOf<Class<*>>(String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!),
-            ) { hookLoaderInstance(it.result) }
+            ) { hookLoaderInstance(it) }
 
             // createCachedBundleFromNetworkLoader(String, String)
             hookFactory(
                 loaderClass,
                 "createCachedBundleFromNetworkLoader",
                 arrayOf(String::class.java, String::class.java),
-            ) { hookLoaderInstance(it.result) }
+            ) { hookLoaderInstance(it) }
 
             // createCachedSplitBundleFromNetworkLoader(String, String)
             hookFactory(
                 loaderClass,
                 "createCachedSplitBundleFromNetworkLoader",
                 arrayOf(String::class.java, String::class.java),
-            ) { hookLoaderInstance(it.result) }
+            ) { hookLoaderInstance(it) }
         } else {
-            XposedBridge.log("$TAG: $LOADER_CLASS not found, trying concrete loader classes")
+            log(Log.INFO, TAG, "$LOADER_CLASS not found, trying concrete loader classes")
         }
 
         // Fallback for builds where the public factory methods were removed/inlined.
@@ -205,12 +219,18 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
             val delegate = delegateClass ?: continue
             val loadScript = runCatching { cls.getMethod("loadScript", delegate) }.getOrNull() ?: continue
             if (!hookedLoaderClasses.add(cls)) continue
-            XposedBridge.hookMethod(loadScript, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    inject(param.args.firstOrNull())
-                }
-            })
-            XposedBridge.log("$TAG: hooked fallback loader ${cls.name}")
+            runCatching {
+                hook(loadScript).intercept(object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        inject(chain.getArg(0))
+                        return chain.proceed()
+                    }
+                })
+                log(Log.INFO, TAG, "hooked fallback loader ${cls.name}")
+            }.onFailure {
+                hookedLoaderClasses.remove(cls)
+                log(Log.WARN, TAG, "failed to hook fallback loader ${cls.name}: $it")
+            }
         }
     }
 
@@ -218,28 +238,26 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
         owner: Class<*>,
         name: String,
         params: Array<Class<*>>,
-        after: (XC_MethodHook.MethodHookParam) -> Unit,
+        after: (Any?) -> Unit,
     ) {
         val method = runCatching { owner.getDeclaredMethod(name, *params) }.getOrNull()
         if (method == null) {
-            XposedBridge.log("$TAG: factory $name(${params.joinToString { it.simpleName }}) not found")
+            log(Log.WARN, TAG, "factory $name(${params.joinToString { it.simpleName }}) not found")
             return
         }
-        XposedBridge.hookMethod(method, object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
-                runCatching { after(param) }
-                    .onFailure { XposedBridge.log("$TAG: loader factory hook $name failed: $it") }
-            }
-        })
+        hookAfter(method) { result ->
+            runCatching { after(result) }
+                .onFailure { log(Log.WARN, TAG, "loader factory hook $name failed: $it") }
+        }
     }
 
-    private fun showDebugToast(message: String) {
-        if (!BuildConfig.DEBUG) return
-        val ctx = appContext ?: return
-        runCatching {
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+    private fun hookAfter(method: Method, action: (Any?) -> Unit) {
+        hook(method).intercept(object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val result = chain.proceed()
+                action(result)
+                return result
             }
-        }
+        })
     }
 }
