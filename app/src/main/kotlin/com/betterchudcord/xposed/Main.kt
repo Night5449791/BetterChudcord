@@ -1,6 +1,7 @@
 package com.betterchudcord.xposed
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
@@ -34,7 +35,24 @@ class Main : XposedModule() {
 
     private val bundleExtracted = AtomicBoolean(false)
 
-    private val clientModeApplied = AtomicBoolean(false)
+    private val clientModeInitialized = AtomicBoolean(false)
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var remoteClientPrefs: SharedPreferences? = null
+
+    private val clientModeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == ClientMode.KEY) {
+                val ctx = appContext
+                if (ctx != null) {
+                    runCatching { applyClientMode(ctx) }
+                        .onFailure { log(Log.WARN, TAG, "apply updated client mode failed: $it") }
+                }
+            }
+        }
 
     @Volatile
     private var extractedBundlePath: String? = null
@@ -74,6 +92,7 @@ class Main : XposedModule() {
 
         log(Log.INFO, TAG, "loading in ${param.packageName} (libxposed api ${getApiVersion()})")
 
+        observeClientMode()
         hookClientMode()
         installPhoenixAccessBypass(dataDir, path)
         hookScriptLoader(param.classLoader)
@@ -81,8 +100,21 @@ class Main : XposedModule() {
     }
 
     /**
-     * Reads the native launcher setting from the module's remote preferences and applies it to
-     * Discord's own launch-client preference before Discord decides ReactJS or Phoenix.
+     * Watches the module's remote client_mode preference so changes from the launcher
+     * settings are applied to Discord's launch-client preference immediately.
+     */
+    private fun observeClientMode() {
+        runCatching {
+            val prefs = getRemotePreferences(ClientMode.PREFS)
+            remoteClientPrefs = prefs
+            prefs.registerOnSharedPreferenceChangeListener(clientModeListener)
+            log(Log.INFO, TAG, "watching remote ${ClientMode.KEY}")
+        }.onFailure { log(Log.WARN, TAG, "remote client mode watcher unavailable: $it") }
+    }
+
+    /**
+     * Applies the native launcher setting to Discord's own launch-client preference
+     * before Discord decides ReactJS or Phoenix, and whenever the setting changes.
      */
     private fun hookClientMode() {
         runCatching {
@@ -92,9 +124,13 @@ class Main : XposedModule() {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val base = chain.getArg(0) as? Context
                     val result = chain.proceed()
-                    if (base != null && clientModeApplied.compareAndSet(false, true)) {
-                        runCatching { applyClientMode(base) }
-                            .onFailure { log(Log.WARN, TAG, "apply client mode failed: $it") }
+                    if (base != null) {
+                        if (appContext == null) appContext = base.applicationContext ?: base
+                        if (clientModeInitialized.compareAndSet(false, true)) {
+                            val ctx = appContext ?: base
+                            runCatching { applyClientMode(ctx) }
+                                .onFailure { log(Log.WARN, TAG, "apply client mode failed: $it") }
+                        }
                     }
                     return result
                 }
@@ -102,12 +138,16 @@ class Main : XposedModule() {
         }.onFailure { log(Log.WARN, TAG, "client mode context hook unavailable: $it") }
     }
 
+    @Synchronized
     private fun applyClientMode(ctx: Context) {
-        val mode = runCatching {
-            getRemotePreferences(ClientMode.PREFS).getString(ClientMode.KEY, null)
-        }.onFailure {
-            log(Log.WARN, TAG, "read remote client mode failed: $it")
-        }.getOrNull()
+        val mode = remoteClientPrefs?.getString(ClientMode.KEY, null)
+            ?: runCatching {
+                val prefs = getRemotePreferences(ClientMode.PREFS)
+                remoteClientPrefs = prefs
+                prefs.getString(ClientMode.KEY, null)
+            }.onFailure {
+                log(Log.WARN, TAG, "read remote client mode failed: $it")
+            }.getOrNull()
         if (mode != ClientMode.LEGACY && mode != ClientMode.PHOENIX) {
             log(Log.INFO, TAG, "native client mode not set ($mode)")
             return

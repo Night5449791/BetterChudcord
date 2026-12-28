@@ -4,6 +4,7 @@ package com.betterchudcord.xposed
 object ClientMode {
     const val PREFS = "betterchudcord_native"
     const val KEY = "client_mode"
+    const val PENDING_KEY = "client_mode_pending"
 
     const val LEGACY = "legacy"
     const val PHOENIX = "phoenix"

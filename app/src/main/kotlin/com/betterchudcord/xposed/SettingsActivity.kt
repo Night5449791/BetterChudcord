@@ -30,6 +30,10 @@ class SettingsActivity : Activity() {
     private lateinit var legacyRadio: RadioButton
     private lateinit var phoenixRadio: RadioButton
 
+    private val serviceListener = App.ServiceListener { _ ->
+        runOnUiThread { refreshSelection() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(ClientMode.PREFS, MODE_PRIVATE)
@@ -120,12 +124,33 @@ class SettingsActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
 
-        val saved = prefs.getString(ClientMode.KEY, null)
-        when (saved) {
-            ClientMode.LEGACY -> legacyRadio.isChecked = true
-            ClientMode.PHOENIX -> phoenixRadio.isChecked = true
+        refreshSelection()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        App.addServiceListener(serviceListener)
+        refreshSelection()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshSelection()
+    }
+
+    override fun onStop() {
+        App.removeServiceListener(serviceListener)
+        super.onStop()
+    }
+
+    /** Mirrors the current remote client_mode value into the radio buttons and status text. */
+    private fun refreshSelection() {
+        val mode = App.readRemoteMode() ?: prefs.getString(ClientMode.KEY, null)
+        when (mode) {
+            ClientMode.LEGACY -> if (!legacyRadio.isChecked) legacyRadio.isChecked = true
+            ClientMode.PHOENIX -> if (!phoenixRadio.isChecked) phoenixRadio.isChecked = true
         }
-        updateStatus(saved)
+        updateStatus(mode)
     }
 
     private fun saveSelection() {
@@ -137,11 +162,22 @@ class SettingsActivity : Activity() {
                 return
             }
         }
-        prefs.edit().putString(ClientMode.KEY, mode).commit()
-        App.pushClientMode(mode)
+        prefs.edit()
+            .putString(ClientMode.KEY, mode)
+            .putBoolean(ClientMode.PENDING_KEY, true)
+            .commit()
+        val pushed = App.pushClientMode(mode)
+        if (pushed) {
+            prefs.edit().putBoolean(ClientMode.PENDING_KEY, false).commit()
+        }
         updateStatus(mode)
         val label = if (mode == ClientMode.PHOENIX) "Phoenix" else "ReactJS"
-        Toast.makeText(this, "Saved: $label", Toast.LENGTH_SHORT).show()
+        val message = if (pushed) {
+            "Saved: $label"
+        } else {
+            "Saved: $label (will sync when LSPosed service connects)"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun updateStatus(mode: String?) {
