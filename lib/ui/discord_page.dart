@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
 import 'glyphs.dart';
 import '../manager_controller.dart';
 import 'navigation.dart';
@@ -35,26 +36,32 @@ class DiscordPage extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         ClientModeCard(
-          title: 'ReactJS (legacy)',
-          subtitle: 'React Native client with BetterChudcord Hermes bundle, Metro hooks, settings UI and legacy plugins.',
+          title: context.t('ReactJS (legacy)'),
+          subtitle: context.t(
+            'React Native client with BetterChudcord Hermes bundle, Metro hooks, settings UI and legacy plugins.',
+          ),
           glyph: ManagerGlyphs.code,
           selected: controller.clientMode == 'legacy',
-          badge: 'Legacy',
+          badge: context.t('Legacy'),
           onTap: () => _setMode(context, 'legacy'),
         ),
         ClientModeCard(
-          title: 'Phoenix (Rust)',
-          subtitle: 'Native Rust client with the BetterChudcord Rust runtime, QuickJS plugin engine, Equicord 2 API and native hooks.',
+          title: context.t('Phoenix (Rust)'),
+          subtitle: context.t(
+            'Native Rust client with the BetterChudcord Rust runtime, QuickJS plugin engine, Equicord 2 API and native hooks.',
+          ),
           glyph: ManagerGlyphs.bolt,
           selected: controller.clientMode == 'phoenix',
-          badge: 'Recommended',
+          badge: context.t('Recommended'),
           onTap: () => _setMode(context, 'phoenix'),
         ),
         const SizedBox(height: 8),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'The selection is written to Discord\'s fat-client preference. Fully close Discord and reopen it to switch clients.',
+            context.t(
+              'The selection is written to Discord\'s fat-client preference. Fully close Discord and reopen it to switch clients.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -73,20 +80,30 @@ class DiscordPage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('ClientAccessGate', gate ? 'Bypassed in current runtime' : 'Not observed yet'),
-            ('Hook 1', 'state producer · libapp.so+0x3904894'),
-            ('Hook 2', 'selector · libapp.so+0x3916308'),
-            ('Typing hook', log.contains('silent typing patched')
-                ? 'Patched · libapp.so+0x899C2C'
-                : 'Inactive'),
+            (
+              context.t('ClientAccessGate'),
+              context.t(gate ? 'Bypassed in current runtime' : 'Not observed yet'),
+            ),
+            (context.t('Hook 1'), context.t('state producer · libapp.so+0x3904894')),
+            (context.t('Hook 2'), context.t('selector · libapp.so+0x3916308')),
+            (
+              context.t('Typing hook'),
+              context.t(
+                log.contains('silent typing patched')
+                    ? 'Patched · libapp.so+0x899C2C'
+                    : 'Inactive',
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'The Rust runtime verifies the original instruction bytes before writing. '
-            'A different Discord build is left untouched and logged in Runtime → Logs.',
+            context.t(
+              'The Rust runtime verifies the original instruction bytes before writing. '
+              'A different Discord build is left untouched and logged in Runtime → Logs.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -104,18 +121,20 @@ class DiscordPage extends StatelessWidget {
           items: [
             ActionTile(
               glyph: ManagerGlyphs.discord,
-              title: 'Open Discord',
-              subtitle: controller.clientMode == 'phoenix'
-                  ? 'Launch Phoenix (Rust client)'
-                  : controller.clientMode == 'legacy'
-                      ? 'Launch ReactJS (legacy client)'
-                      : 'Launch Discord',
+              title: context.t('Open Discord'),
+              subtitle: context.t(
+                controller.clientMode == 'phoenix'
+                    ? 'Launch Phoenix (Rust client)'
+                    : controller.clientMode == 'legacy'
+                        ? 'Launch ReactJS (legacy client)'
+                        : 'Launch Discord',
+              ),
               onPressed: () async {
                 final ok = await controller.openDiscord();
                 if (context.mounted) {
                   showManagerBanner(
                     context,
-                    ok ? 'Opening Discord' : 'Could not open Discord',
+                    context.t(ok ? 'Opening Discord' : 'Could not open Discord'),
                     level: ok ? BannerLevel.info : BannerLevel.error,
                   );
                 }
@@ -123,14 +142,14 @@ class DiscordPage extends StatelessWidget {
             ),
             ActionTile(
               glyph: ManagerGlyphs.settings,
-              title: 'Discord app info',
-              subtitle: 'Version, storage and permissions in Android settings',
+              title: context.t('Discord app info'),
+              subtitle: context.t('Version, storage and permissions in Android settings'),
               onPressed: () => controller.openDiscordSettings(),
             ),
             ActionTile(
               glyph: ManagerGlyphs.refresh,
-              title: 'Refresh state',
-              subtitle: 'Reload preferences and runtime status',
+              title: context.t('Refresh state'),
+              subtitle: context.t('Reload preferences and runtime status'),
               onPressed: () => controller.load(),
             ),
           ],
@@ -145,11 +164,14 @@ class DiscordPage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('Installed', controller.discordInstalled ? 'Yes' : 'No'),
-            ('Version name', controller.discordVersion),
-            ('Version code', '${controller.discordVersionCode}'),
-            ('Package', 'com.discord'),
-            ('Module package', 'com.betterchudcord.xposed'),
+            (
+              context.t('Installed'),
+              context.t(controller.discordInstalled ? 'Yes' : 'No'),
+            ),
+            (context.t('Version name'), controller.discordVersion),
+            (context.t('Version code'), '${controller.discordVersionCode}'),
+            (context.t('Package'), 'com.discord'),
+            (context.t('Module package'), 'com.betterchudcord.xposed'),
           ],
         ),
       ],
@@ -162,11 +184,17 @@ class DiscordPage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('Runtime', '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
-            ('Equicord API', '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 API'}'),
-            ('BetterChudcord API', 'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'),
-            ('Plugin engine', 'QuickJS via rquickjs'),
-            ('Settings file', controller.settingsPath),
+            (context.t('Runtime'), '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
+            (
+              context.t('Equicord API'),
+              '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 API'}'
+            ),
+            (
+              context.t('BetterChudcord API'),
+              'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'
+            ),
+            (context.t('Plugin engine'), context.t('QuickJS via rquickjs')),
+            (context.t('Settings file'), controller.settingsPath),
           ],
         ),
       ],
@@ -179,7 +207,12 @@ class DiscordPage extends StatelessWidget {
     final label = mode == 'phoenix' ? 'Phoenix' : 'ReactJS';
     showManagerBanner(
       context,
-      pushed ? 'Saved: $label' : 'Saved locally: $label (LSPosed service not connected)',
+      pushed
+          ? context.t('Saved: {label}', {'label': label})
+          : context.t(
+              'Saved locally: {label} (LSPosed service not connected)',
+              {'label': label},
+            ),
       level: pushed ? BannerLevel.success : BannerLevel.warning,
     );
   }

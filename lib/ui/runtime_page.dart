@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
 import 'glyphs.dart';
 import '../manager_controller.dart';
 import 'navigation.dart';
@@ -41,10 +42,10 @@ class RuntimePage extends StatelessWidget {
         children: [
           const SizedBox(height: 8),
           if (hookLines.isEmpty)
-            const EmptyCard(
+            EmptyCard(
               glyph: ManagerGlyphs.runtime,
-              title: 'No hook activity yet',
-              description: 'Start Discord in Phoenix mode to load the native hooks.',
+              title: context.t('No hook activity yet'),
+              description: context.t('Start Discord in Phoenix mode to load the native hooks.'),
             )
           else
             MonospaceBlock(text: hookLines.join('\n'), maxHeight: 420),
@@ -56,16 +57,30 @@ class RuntimePage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('Engine', '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
-            ('Plugin engine', 'QuickJS via rquickjs'),
-            ('Equicord API', '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 compatible'}'),
-            ('BetterChudcord API', 'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'),
-            ('DataStore', '${controller.runtimeInfo['dataStore'] ?? 'File-backed'}'),
-            ('Bundled plugins', '${controller.plugins.length}'),
-            ('External plugins', '${controller.externalPlugins.length}'),
-            ('Enabled plugins', '${controller.enabledPluginCount}'),
-            ('Plugin sync', controller.remotePluginsSynced ? 'Remote prefs available' : 'Not synced'),
-            ('Runtime log', controller.runtimeLogUpdatedAt == 0 ? 'Not received' : 'Mirrored'),
+            (context.t('Engine'), '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
+            (context.t('Plugin engine'), context.t('QuickJS via rquickjs')),
+            (
+              context.t('Equicord API'),
+              '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 compatible'}'
+            ),
+            (
+              context.t('BetterChudcord API'),
+              'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'
+            ),
+            (context.t('DataStore'), '${controller.runtimeInfo['dataStore'] ?? 'File-backed'}'),
+            (context.t('Bundled plugins'), '${controller.plugins.length}'),
+            (context.t('External plugins'), '${controller.externalPlugins.length}'),
+            (context.t('Enabled plugins'), '${controller.enabledPluginCount}'),
+            (
+              context.t('Plugin sync'),
+              context.t(
+                controller.remotePluginsSynced ? 'Remote prefs available' : 'Not synced',
+              ),
+            ),
+            (
+              context.t('Runtime log'),
+              context.t(controller.runtimeLogUpdatedAt == 0 ? 'Not received' : 'Mirrored'),
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -73,8 +88,8 @@ class RuntimePage extends StatelessWidget {
           items: [
             ActionTile(
               glyph: ManagerGlyphs.refresh,
-              title: 'Refresh runtime state',
-              subtitle: 'Reload plugin status, logs and remote preferences',
+              title: context.t('Refresh runtime state'),
+              subtitle: context.t('Reload plugin status, logs and remote preferences'),
               onPressed: () => controller.load(),
             ),
           ],
@@ -108,12 +123,14 @@ class RuntimePage extends StatelessWidget {
     }
     if (lines.isEmpty) {
       return ManagerPageScroll(
-        children: const [
-          SizedBox(height: 8),
+        children: [
+          const SizedBox(height: 8),
           EmptyCard(
             glyph: ManagerGlyphs.runtime,
-            title: 'No runtime logs',
-            description: 'Launch Discord Phoenix and open this tab again to see runtime output.',
+            title: context.t('No runtime logs'),
+            description: context.t(
+              'Launch Discord Phoenix and open this tab again to see runtime output.',
+            ),
           ),
         ],
       );
@@ -124,7 +141,10 @@ class RuntimePage extends StatelessWidget {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            '${lines.length} lines · mirrored from phoenix-runtime.log',
+            context.t(
+              '{count} lines · mirrored from phoenix-runtime.log',
+              {'count': '${lines.length}'},
+            ),
             style: AppTextStyle.caption1
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -143,12 +163,24 @@ class RuntimePage extends StatelessWidget {
           const SizedBox(height: 8),
           KeyValueCard(
             entries: [
-              ('Module version', '${controller.moduleVersion} (${controller.moduleVersionCode})'),
-              ('Discord version', controller.discordVersion),
-              ('Discord version code', '${controller.discordVersionCode}'),
-              ('Discord installed', controller.discordInstalled ? 'Yes' : 'No'),
-              ('Runtime API', 'BetterChudcord API v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'),
-              ('Compatibility', '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 API'}'),
+              (
+                context.t('Module version'),
+                '${controller.moduleVersion} (${controller.moduleVersionCode})'
+              ),
+              (context.t('Discord version'), controller.discordVersion),
+              (context.t('Discord version code'), '${controller.discordVersionCode}'),
+              (
+                context.t('Discord installed'),
+                context.t(controller.discordInstalled ? 'Yes' : 'No'),
+              ),
+              (
+                context.t('Runtime API'),
+                'BetterChudcord API v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'
+              ),
+              (
+                context.t('Compatibility'),
+                '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 API'}'
+              ),
             ],
           ),
         ],
@@ -159,11 +191,11 @@ class RuntimePage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('Equicord settings', controller.settingsPath),
-            ('Legacy settings', controller.legacySettingsPath),
-            ('Discord plugin dir', controller.pluginDir),
-            ('Manager external dir', controller.externalDir),
-            ('Runtime log', 'files/betterchudcord/phoenix-runtime.log'),
+            (context.t('Equicord settings'), controller.settingsPath),
+            (context.t('Legacy settings'), controller.legacySettingsPath),
+            (context.t('Discord plugin dir'), controller.pluginDir),
+            (context.t('Manager external dir'), controller.externalDir),
+            (context.t('Runtime log'), 'files/betterchudcord/phoenix-runtime.log'),
           ],
         ),
       ],

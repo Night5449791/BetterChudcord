@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
 import '../manager_controller.dart';
 import 'discord_page.dart';
 import 'glyphs.dart';
@@ -55,14 +56,16 @@ const _categories = <_CategoryDef>[
 ];
 
 class ManagerShell extends StatefulWidget {
-  const ManagerShell({super.key});
+  const ManagerShell({super.key, required this.controller});
+
+  final ManagerController controller;
 
   @override
   State<ManagerShell> createState() => _ManagerShellState();
 }
 
 class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver {
-  late final ManagerController _controller;
+  ManagerController get _controller => widget.controller;
   final ValueNotifier<bool> _loading = ValueNotifier<bool>(false);
   int _category = 0;
   final Map<int, int> _tabs = {};
@@ -71,7 +74,6 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
   @override
   void initState() {
     super.initState();
-    _controller = ManagerController();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -79,7 +81,6 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _loading.dispose();
-    _controller.dispose();
     super.dispose();
   }
 
@@ -120,11 +121,11 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
               const SizedBox(height: 8),
               EmptyCard(
                 glyph: ManagerGlyphs.runtime,
-                title: 'Manager bridge unavailable',
+                title: context.t('Manager bridge unavailable'),
                 description: '${_controller.error}',
                 action: PillButton(
                   glyph: ManagerGlyphs.refresh,
-                  label: 'Retry',
+                  label: context.t('Retry'),
                   onPressed: () => _controller.load(),
                 ),
               ),
@@ -140,11 +141,11 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
             listenable: Listenable.merge(const []),
             loading: _loading,
             builder: (_) => AppBar(
-              title: Text(category.title),
+              title: Text(context.t(category.title)),
               actions: [
                 GlyphActionButton(
                   glyph: ManagerGlyphs.refresh,
-                  tooltip: 'Refresh',
+                  tooltip: context.t('Refresh'),
                   onPressed: () => _controller.load(),
                 ),
               ],
@@ -157,7 +158,7 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
               children: [
                 SegmentedControl<String>(
                   segments: [
-                    for (final item in category.tabs) (item.label, item.label),
+                    for (final item in category.tabs) (item.label, context.t(item.label)),
                   ],
                   value: tab.label,
                   onChanged: (value) {
@@ -170,7 +171,7 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
                 if (tab.subtabs.length > 1) ...[
                   const SizedBox(height: 8),
                   SegmentedControl<String>(
-                    segments: [for (final item in tab.subtabs) (item, item)],
+                    segments: [for (final item in tab.subtabs) (item, context.t(item))],
                     value: tab.subtabs[subIndex],
                     onChanged: (value) {
                       setState(() {
@@ -186,7 +187,7 @@ class _ManagerShellState extends State<ManagerShell> with WidgetsBindingObserver
           foot: NavigationDock(
             destinations: [
               for (final item in _categories)
-                NavigationDockDestination(glyph: item.glyph, label: item.title),
+                NavigationDockDestination(glyph: item.glyph, label: context.t(item.title)),
             ],
             selectedIndex: _category,
             onSelected: (index) => setState(() => _category = index),

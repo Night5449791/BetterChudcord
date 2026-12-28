@@ -72,6 +72,12 @@ class MainActivity : FlutterActivity() {
                         )
                     )
                     "pickExternalPlugin" -> pickExternalPlugin(result)
+                    "setManagerLanguage" -> result.success(
+                        ManagerBridge.setManagerLanguage(
+                            this,
+                            call.argument<String>("language") ?: "",
+                        )
+                    )
                     "openDiscord" -> result.success(ManagerBridge.openDiscord(this))
                     "openDiscordSettings" -> result.success(ManagerBridge.openDiscordSettings(this))
                     else -> result.notImplemented()

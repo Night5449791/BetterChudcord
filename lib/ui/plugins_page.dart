@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
 import 'glyphs.dart';
 import '../manager_controller.dart';
 import 'navigation.dart';
@@ -87,16 +88,16 @@ class _PluginsPageState extends State<PluginsPage> {
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: SearchField(
             controller: _searchController,
-            hintText: 'Search bundled plugins',
+            hintText: context.t('Search bundled plugins'),
             onChanged: (_) => setState(() {}),
           ),
         ),
         const SizedBox(height: 6),
         if (filtered.isEmpty)
-          const EmptyCard(
+          EmptyCard(
             glyph: ManagerGlyphs.plugins,
-            title: 'No plugins match',
-            description: 'Try another search or tag filter.',
+            title: context.t('No plugins match'),
+            description: context.t('Try another search or tag filter.'),
           )
         else
           ManagerSection(
@@ -104,7 +105,7 @@ class _PluginsPageState extends State<PluginsPage> {
               for (final plugin in filtered)
                 DecorationListItem(
                   leading: GlyphIcon(ManagerGlyphs.plugins, size: 22),
-                  title: Text('${plugin['name'] ?? 'Plugin'}'),
+                  title: Text('${plugin['name'] ?? context.t('Plugin')}'),
                   subtitle: Text(
                     '${plugin['description'] ?? ''}\n'
                     '${(plugin['tags'] as List? ?? const []).join(' · ')}',
@@ -125,8 +126,10 @@ class _PluginsPageState extends State<PluginsPage> {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'Tap a plugin to inspect its metadata and settings. Toggling a plugin writes to '
-            'equicord-settings.json; the Rust runtime reloads it automatically.',
+            context.t(
+              'Tap a plugin to inspect its metadata and settings. Toggling a plugin writes to '
+              'equicord-settings.json; the Rust runtime reloads it automatically.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -161,7 +164,7 @@ class _PluginsPageState extends State<PluginsPage> {
           child: Row(
             children: [
               IconButton(
-                tooltip: 'Back to plugins',
+                tooltip: context.t('Back to plugins'),
                 onPressed: () => setState(() => _selectedPlugin = null),
                 icon: GlyphIcon(Glyphs.arrowBack, size: 22),
               ),
@@ -185,10 +188,10 @@ class _PluginsPageState extends State<PluginsPage> {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: SegmentedControl<String>(
-            segments: const [
-              ('overview', 'Overview'),
-              ('settings', 'Settings'),
-              ('raw', 'Raw'),
+            segments: [
+              ('overview', context.t('Overview')),
+              ('settings', context.t('Settings')),
+              ('raw', context.t('Raw')),
             ],
             value: detailTab,
             onChanged: (value) => setState(() {
@@ -223,7 +226,7 @@ class _PluginsPageState extends State<PluginsPage> {
                 if (authors.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Authors: ${authors.join(', ')}',
+                    context.t('Authors: {authors}', {'authors': authors.join(', ')}),
                     style: AppTextStyle.footnote
                         .of(context)
                         .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -231,7 +234,7 @@ class _PluginsPageState extends State<PluginsPage> {
                 ],
                 const SizedBox(height: 6),
                 Text(
-                  'Bundle: ${plugin['file'] ?? '$name.js'}',
+                  context.t('Bundle: {file}', {'file': '${plugin['file'] ?? '$name.js'}'}),
                   style: AppTextStyle.footnote
                       .of(context)
                       .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -243,8 +246,8 @@ class _PluginsPageState extends State<PluginsPage> {
           ManagerSection(
             items: [
               ToggleRow(
-                title: 'Enabled',
-                subtitle: 'Load this plugin in the Phoenix runtime',
+                title: context.t('Enabled'),
+                subtitle: context.t('Load this plugin in the Phoenix runtime'),
                 value: plugin['enabled'] == true,
                 onChanged: (value) => _togglePlugin(context, plugin, value),
               ),
@@ -252,10 +255,10 @@ class _PluginsPageState extends State<PluginsPage> {
           ),
         ] else if (_detailTab == 1) ...[
           if (settings.isEmpty)
-            const EmptyCard(
+            EmptyCard(
               glyph: ManagerGlyphs.settings,
-              title: 'No plugin settings',
-              description: 'This plugin does not define any configurable settings.',
+              title: context.t('No plugin settings'),
+              description: context.t('This plugin does not define any configurable settings.'),
             )
           else
             for (final setting in settings)
@@ -277,7 +280,10 @@ class _PluginsPageState extends State<PluginsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Stored in equicord-settings.json under plugins.$name.',
+                  context.t(
+                    'Stored in equicord-settings.json under plugins.{name}.',
+                    {'name': name},
+                  ),
                   style: AppTextStyle.footnote
                       .of(context)
                       .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -285,13 +291,15 @@ class _PluginsPageState extends State<PluginsPage> {
                 const SizedBox(height: 12),
                 PillButton(
                   glyph: ManagerGlyphs.refresh,
-                  label: 'Reset plugin settings',
+                  label: context.t('Reset plugin settings'),
                   onPressed: () async {
                     final pushed = await widget.controller.resetPluginSettings(name);
                     if (!context.mounted) return;
                     showManagerBanner(
                       context,
-                      pushed ? 'Reset $name settings' : 'Reset locally (LSPosed offline)',
+                      pushed
+                          ? context.t('Reset {name} settings', {'name': name})
+                          : context.t('Reset locally (LSPosed offline)'),
                       level: pushed ? BannerLevel.success : BannerLevel.warning,
                     );
                   },
@@ -311,18 +319,20 @@ class _PluginsPageState extends State<PluginsPage> {
           const SizedBox(height: 8),
           KeyValueCard(
             entries: [
-              ('Manager folder', widget.controller.externalDir),
-              ('Discord plugin dir', widget.controller.pluginDir),
-              ('Sync channel', 'LSPosed remote files (plugin-*.js)'),
-              ('Reload', 'Automatic on file change'),
+              (context.t('Manager folder'), widget.controller.externalDir),
+              (context.t('Discord plugin dir'), widget.controller.pluginDir),
+              (context.t('Sync channel'), context.t('LSPosed remote files (plugin-*.js)')),
+              (context.t('Reload'), context.t('Automatic on file change')),
             ],
           ),
           const SizedBox(height: 8),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
             child: Text(
-              'Imported plugins are stored in the manager app, copied to LSPosed remote files, '
-              'then extracted into Discord\'s plugin folder by the module on the next sync.',
+              context.t(
+                'Imported plugins are stored in the manager app, copied to LSPosed remote files, '
+                'then extracted into Discord\'s plugin folder by the module on the next sync.',
+              ),
               style: AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -339,11 +349,13 @@ class _PluginsPageState extends State<PluginsPage> {
         if (external.isEmpty)
           EmptyCard(
             glyph: ManagerGlyphs.file,
-            title: 'No external plugins',
-            description: 'Import an Equicord 2-compatible .js bundle from a URL or a local file.',
+            title: context.t('No external plugins'),
+            description: context.t(
+              'Import an Equicord 2-compatible .js bundle from a URL or a local file.',
+            ),
             action: PillButton(
               glyph: ManagerGlyphs.plus,
-              label: 'Import a plugin',
+              label: context.t('Import a plugin'),
               onPressed: () => widget.onNavigate(category: 2, tab: 2, subtab: 0),
             ),
           )
@@ -367,7 +379,7 @@ class _PluginsPageState extends State<PluginsPage> {
                         onChanged: (value) => _togglePlugin(context, plugin, value),
                       ),
                       IconButton(
-                        tooltip: 'Delete plugin',
+                        tooltip: context.t('Delete plugin'),
                         onPressed: () => _deleteExternal(context, plugin),
                         icon: GlyphIcon(ManagerGlyphs.trash, size: 20),
                       ),
@@ -380,7 +392,9 @@ class _PluginsPageState extends State<PluginsPage> {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'External plugins use the same Equicord 2 / BetterChudcord APIs as bundled plugins.',
+            context.t(
+              'External plugins use the same Equicord 2 / BetterChudcord APIs as bundled plugins.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -399,11 +413,16 @@ class _PluginsPageState extends State<PluginsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Pick a local plugin bundle', style: AppTextStyle.headline.of(context)),
+                Text(
+                  context.t('Pick a local plugin bundle'),
+                  style: AppTextStyle.headline.of(context),
+                ),
                 const SizedBox(height: 6),
                 Text(
-                  'Choose a .js bundle with a // @name manifest header. It is copied into the '
-                  'manager and synced to Discord through LSPosed remote files.',
+                  context.t(
+                    'Choose a .js bundle with a // @name manifest header. It is copied into the '
+                    'manager and synced to Discord through LSPosed remote files.',
+                  ),
                   style: AppTextStyle.footnote
                       .of(context)
                       .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -411,14 +430,16 @@ class _PluginsPageState extends State<PluginsPage> {
                 const SizedBox(height: 14),
                 PillButton(
                   glyph: ManagerGlyphs.file,
-                  label: 'Pick .js file',
+                  label: context.t('Pick .js file'),
                   filled: true,
                   onPressed: () async {
                     final name = await widget.controller.pickExternalPlugin();
                     if (!context.mounted) return;
                     showManagerBanner(
                       context,
-                      name == null ? 'No plugin imported' : 'Imported $name',
+                      name == null
+                          ? context.t('No plugin imported')
+                          : context.t('Imported {name}', {'name': name}),
                       level: name == null ? BannerLevel.info : BannerLevel.success,
                     );
                   },
@@ -437,11 +458,16 @@ class _PluginsPageState extends State<PluginsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Install from URL', style: AppTextStyle.headline.of(context)),
+              Text(
+                context.t('Install from URL'),
+                style: AppTextStyle.headline.of(context),
+              ),
               const SizedBox(height: 6),
               Text(
-                'Download an Equicord 2-compatible .js bundle over HTTPS and install it as an '
-                'external plugin.',
+                context.t(
+                  'Download an Equicord 2-compatible .js bundle over HTTPS and install it as an '
+                  'external plugin.',
+                ),
                 style: AppTextStyle.footnote
                     .of(context)
                     .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -457,7 +483,7 @@ class _PluginsPageState extends State<PluginsPage> {
               const SizedBox(height: 12),
               PillButton(
                 glyph: ManagerGlyphs.download,
-                label: _downloading ? 'Downloading…' : 'Download & import',
+                label: context.t(_downloading ? 'Downloading…' : 'Download & import'),
                 filled: true,
                 onPressed: _downloading ? null : () => _downloadPlugin(context),
               ),
@@ -472,7 +498,11 @@ class _PluginsPageState extends State<PluginsPage> {
     final url = _urlController.text.trim();
     final uri = Uri.tryParse(url);
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
-      showManagerBanner(context, 'Enter a valid http(s) plugin URL', level: BannerLevel.error);
+      showManagerBanner(
+        context,
+        context.t('Enter a valid http(s) plugin URL'),
+        level: BannerLevel.error,
+      );
       return;
     }
     setState(() => _downloading = true);
@@ -501,14 +531,18 @@ class _PluginsPageState extends State<PluginsPage> {
       if (!context.mounted) return;
       showManagerBanner(
         context,
-        ok ? 'Imported $name' : 'Import failed',
+        ok ? context.t('Imported {name}', {'name': name}) : context.t('Import failed'),
         level: ok ? BannerLevel.success : BannerLevel.error,
       );
     } catch (error) {
       if (!mounted) return;
       setState(() => _downloading = false);
       if (!context.mounted) return;
-      showManagerBanner(context, 'Download failed: $error', level: BannerLevel.error);
+      showManagerBanner(
+        context,
+        context.t('Download failed: {error}', {'error': '$error'}),
+        level: BannerLevel.error,
+      );
     }
   }
 
@@ -523,8 +557,11 @@ class _PluginsPageState extends State<PluginsPage> {
     showManagerBanner(
       context,
       pushed
-          ? '${value ? 'Enabled' : 'Disabled'} $name'
-          : 'Saved locally: ${value ? 'enabled' : 'disabled'} $name',
+          ? context.t(value ? 'Enabled {name}' : 'Disabled {name}', {'name': name})
+          : context.t('Saved locally: {state} {name}', {
+              'state': context.t(value ? 'enabled' : 'disabled'),
+              'name': name,
+            }),
       level: pushed ? BannerLevel.success : BannerLevel.warning,
     );
   }
@@ -535,7 +572,9 @@ class _PluginsPageState extends State<PluginsPage> {
     if (!context.mounted) return;
     showManagerBanner(
       context,
-      ok ? 'Deleted $file' : 'Could not delete $file',
+      ok
+          ? context.t('Deleted {file}', {'file': file})
+          : context.t('Could not delete {file}', {'file': file}),
       level: ok ? BannerLevel.success : BannerLevel.error,
     );
   }
@@ -589,7 +628,9 @@ class _PluginSettingFieldState extends State<_PluginSettingField> {
     if (!mounted) return;
     showManagerBanner(
       context,
-      pushed ? 'Saved $key' : 'Saved locally (LSPosed offline)',
+      pushed
+          ? context.t('Saved {key}', {'key': key})
+          : context.t('Saved locally (LSPosed offline)'),
       level: pushed ? BannerLevel.success : BannerLevel.warning,
     );
   }
@@ -819,7 +860,7 @@ class _TextSettingFieldState extends State<_TextSettingField> {
                 const SizedBox(width: 10),
                 TonalButton(
                   size: TonalButtonSize.section,
-                  label: 'Save',
+                  label: context.t('Save'),
                   onPressed: () => widget.onSave(_controller.text),
                 ),
               ],

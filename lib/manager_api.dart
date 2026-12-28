@@ -50,6 +50,9 @@ class ManagerApi {
   static Future<bool> setLegacySettings(String json) async =>
       (await _channel.invokeMethod<bool>('setLegacySettings', {'json': json})) ?? false;
 
+  static Future<bool> setManagerLanguage(String language) async =>
+      (await _channel.invokeMethod<bool>('setManagerLanguage', {'language': language})) ?? false;
+
   static Future<bool> openDiscord() async =>
       (await _channel.invokeMethod<bool>('openDiscord')) ?? false;
 

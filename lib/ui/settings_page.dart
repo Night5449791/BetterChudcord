@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
 import 'glyphs.dart';
 import '../manager_controller.dart';
 import 'navigation.dart';
@@ -34,27 +35,52 @@ class SettingsPage extends StatelessWidget {
       return ManagerPageScroll(
         children: [
           const SizedBox(height: 8),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.t('Manager language'),
+                  style: AppTextStyle.headline.of(context),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  context.t('Applies only to this manager app. Discord is not affected.'),
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(color: context.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                SegmentedControl<String>(
+                  segments: const [('zh', '简体中文'), ('en', 'English')],
+                  value: controller.language,
+                  onChanged: (value) => _setLanguage(context, value),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           ManagerSection(
-            title: 'General',
-            caption: 'Applied to the legacy ReactJS client (settings.json)',
+            title: context.t('General'),
+            caption: context.t('Applied to the legacy ReactJS client (settings.json)'),
             items: [
               ToggleRow(
-                title: 'No Track',
-                subtitle: 'Block Sentry and analytics hooks in the ReactJS client',
+                title: context.t('No Track'),
+                subtitle: context.t('Block Sentry and analytics hooks in the ReactJS client'),
                 glyph: ManagerGlyphs.runtime,
                 value: legacy['noTrack'] == true,
                 onChanged: (value) => _setLegacy(context, ['noTrack'], value),
               ),
               ToggleRow(
-                title: 'Developer Settings',
-                subtitle: 'Expose Discord developer experiment settings',
+                title: context.t('Developer Settings'),
+                subtitle: context.t('Expose Discord developer experiment settings'),
                 glyph: ManagerGlyphs.code,
                 value: legacy['developerSettings'] == true,
                 onChanged: (value) => _setLegacy(context, ['developerSettings'], value),
               ),
               ToggleRow(
-                title: 'Silent Typing (ReactJS)',
-                subtitle: 'Suppress typing indicators in the legacy client',
+                title: context.t('Silent Typing (ReactJS)'),
+                subtitle: context.t('Suppress typing indicators in the legacy client'),
                 glyph: ManagerGlyphs.plugins,
                 value: legacy['silentTyping'] == true,
                 onChanged: (value) => _setLegacy(context, ['silentTyping'], value),
@@ -69,12 +95,14 @@ class SettingsPage extends StatelessWidget {
         children: [
           const SizedBox(height: 8),
           ManagerSection(
-            title: 'Appearance',
-            caption: 'Legacy ReactJS client theme options',
+            title: context.t('Appearance'),
+            caption: context.t('Legacy ReactJS client theme options'),
             items: [
               ToggleRow(
-                title: 'AMOLED Theme',
-                subtitle: 'Best-effort pure-black dark theme for the ReactJS client',
+                title: context.t('AMOLED Theme'),
+                subtitle: context.t(
+                  'Best-effort pure-black dark theme for the ReactJS client',
+                ),
                 glyph: ManagerGlyphs.settings,
                 value: legacy['amoled'] == true,
                 onChanged: (value) => _setLegacy(context, ['amoled'], value),
@@ -95,7 +123,9 @@ class SettingsPage extends StatelessWidget {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'Animation speed scales native ValueAnimator and Animation durations in the Discord process.',
+            context.t(
+              'Animation speed scales native ValueAnimator and Animation durations in the Discord process.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -112,24 +142,37 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 8),
           KeyValueCard(
             entries: [
-              ('Engine', '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
-              ('Equicord API', '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 compatible'}'),
-              ('BetterChudcord API', 'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'),
-              ('DataStore', '${controller.runtimeInfo['dataStore'] ?? 'File-backed'}'),
-              ('Runtime log', controller.runtimeLogUpdatedAt == 0 ? 'Not received' : 'Mirrored'),
-              ('Settings file', controller.settingsPath),
+              (context.t('Engine'), '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
+              (
+                context.t('Equicord API'),
+                '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 compatible'}'
+              ),
+              (
+                context.t('BetterChudcord API'),
+                'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'
+              ),
+              (context.t('DataStore'), '${controller.runtimeInfo['dataStore'] ?? 'File-backed'}'),
+              (
+                context.t('Runtime log'),
+                context.t(
+                  controller.runtimeLogUpdatedAt == 0 ? 'Not received' : 'Mirrored',
+                ),
+              ),
+              (context.t('Settings file'), controller.settingsPath),
             ],
           ),
           const SizedBox(height: 8),
-          const ManagerSection(
-            title: 'Phoenix runtime',
-            items: [],
+          ManagerSection(
+            title: context.t('Phoenix runtime'),
+            items: const [],
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
             child: Text(
-              'Phoenix plugins are configured in the Plugins category. Per-plugin values are stored '
-              'in equicord-settings.json and hot-reloaded by the Rust runtime.',
+              context.t(
+                'Phoenix plugins are configured in the Plugins category. Per-plugin values are stored '
+                'in equicord-settings.json and hot-reloaded by the Rust runtime.',
+              ),
               style: AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -143,29 +186,31 @@ class SettingsPage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('Plugin dir', controller.pluginDir),
-            ('External dir', controller.externalDir),
-            ('Settings file', controller.settingsPath),
-            ('Legacy settings', controller.legacySettingsPath),
+            (context.t('Plugin dir'), controller.pluginDir),
+            (context.t('External dir'), controller.externalDir),
+            (context.t('Settings file'), controller.settingsPath),
+            (context.t('Legacy settings'), controller.legacySettingsPath),
           ],
         ),
         if (controller.plugins.isNotEmpty) ...[
           const SizedBox(height: 8),
           ManagerSection(
-            title: 'Plugin settings data',
-            caption: 'Reset manager overrides for a bundled plugin',
+            title: context.t('Plugin settings data'),
+            caption: context.t('Reset manager overrides for a bundled plugin'),
             items: [
               for (final plugin in controller.plugins)
                 ActionTile(
                   glyph: ManagerGlyphs.refresh,
-                  title: 'Reset ${plugin['name']}',
-                  subtitle: 'Restore default plugin setting values',
+                  title: context.t('Reset {name}', {'name': '${plugin['name']}'}),
+                  subtitle: context.t('Restore default plugin setting values'),
                   onPressed: () async {
                     final pushed = await controller.resetPluginSettings('${plugin['name']}');
                     if (!context.mounted) return;
                     showManagerBanner(
                       context,
-                      pushed ? 'Reset ${plugin['name']}' : 'Reset locally (LSPosed offline)',
+                      pushed
+                          ? context.t('Reset {name}', {'name': '${plugin['name']}'})
+                          : context.t('Reset locally (LSPosed offline)'),
                       level: pushed ? BannerLevel.success : BannerLevel.warning,
                     );
                   },
@@ -193,13 +238,13 @@ class SettingsPage extends StatelessWidget {
         children: [
           const SizedBox(height: 8),
           ManagerSection(
-            title: 'Legacy ReactJS plugins',
-            caption: 'Stored in settings.json · applies on next ReactJS launch',
+            title: context.t('Legacy ReactJS plugins'),
+            caption: context.t('Stored in settings.json · applies on next ReactJS launch'),
             items: [
               for (final entry in entries)
                 ToggleRow(
-                  title: entry.$2,
-                  subtitle: entry.$3,
+                  title: context.t(entry.$2),
+                  subtitle: context.t(entry.$3),
                   glyph: ManagerGlyphs.plugins,
                   value: plugins[entry.$1] == true,
                   onChanged: (value) => _setLegacy(context, ['plugins', entry.$1], value),
@@ -228,13 +273,13 @@ class SettingsPage extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         ManagerSection(
-          title: 'FakeNitro settings',
-          caption: 'Legacy ReactJS plugin settings',
+          title: context.t('FakeNitro settings'),
+          caption: context.t('Legacy ReactJS plugin settings'),
           items: [
             for (final entry in fakeEntries)
               ToggleRow(
-                title: entry.$2,
-                subtitle: entry.$3,
+                title: context.t(entry.$2),
+                subtitle: context.t(entry.$3),
                 glyph: ManagerGlyphs.plugins,
                 value: fakeNitro[entry.$1] == true,
                 onChanged: (value) =>
@@ -243,6 +288,20 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+
+  Future<void> _setLanguage(BuildContext context, String language) async {
+    if (language == controller.language) return;
+    final ok = await controller.setLanguage(language);
+    if (!context.mounted) return;
+    final zh = language == 'zh';
+    showManagerBanner(
+      context,
+      ok
+          ? (zh ? '已保存管理器语言' : 'Manager language saved')
+          : (zh ? '保存管理器语言失败' : 'Could not save manager language'),
+      level: ok ? BannerLevel.success : BannerLevel.error,
     );
   }
 
@@ -260,7 +319,9 @@ class SettingsPage extends StatelessWidget {
     if (!context.mounted) return;
     showManagerBanner(
       context,
-      pushed ? 'Saved legacy setting' : 'Saved locally (LSPosed offline)',
+      pushed
+          ? context.t('Saved legacy setting')
+          : context.t('Saved locally (LSPosed offline)'),
       level: pushed ? BannerLevel.success : BannerLevel.warning,
     );
   }
@@ -297,7 +358,7 @@ class _AnimationSpeedTileState extends State<_AnimationSpeedTile> {
             children: [
               Expanded(
                 child: Text(
-                  'Animation Speed',
+                  context.t('Animation Speed'),
                   style: AppTextStyle.subheadline.of(context, emphasized: true),
                 ),
               ),
@@ -309,7 +370,7 @@ class _AnimationSpeedTileState extends State<_AnimationSpeedTile> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Scale native Android animation durations from 0.1× to 5.0×.',
+            context.t('Scale native Android animation durations from 0.1× to 5.0×.'),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),

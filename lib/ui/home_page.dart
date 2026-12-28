@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
 import 'glyphs.dart';
 import '../manager_controller.dart';
 import 'navigation.dart';
@@ -63,7 +64,10 @@ class HomePage extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Discord manager · v${controller.moduleVersion} (${controller.moduleVersionCode})',
+                      context.t('Discord manager · v{version} ({code})', {
+                        'version': controller.moduleVersion,
+                        'code': '${controller.moduleVersionCode}',
+                      }),
                       style: AppTextStyle.footnote
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
@@ -74,21 +78,28 @@ class HomePage extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         ManagerPill(
-                          label: controller.serviceBound ? 'LSPosed connected' : 'LSPosed offline',
+                          label: context.t(
+                            controller.serviceBound ? 'LSPosed connected' : 'LSPosed offline',
+                          ),
                           tone: controller.serviceBound ? 'good' : 'bad',
                         ),
                         ManagerPill(
-                          label: controller.clientMode == 'phoenix'
-                              ? 'Phoenix'
-                              : controller.clientMode == 'legacy'
-                                  ? 'ReactJS'
-                                  : 'Not forced',
+                          label: context.t(
+                            controller.clientMode == 'phoenix'
+                                ? 'Phoenix'
+                                : controller.clientMode == 'legacy'
+                                    ? 'ReactJS'
+                                    : 'Not forced',
+                          ),
                           tone: controller.clientMode == 'phoenix' ? 'good' : 'neutral',
                         ),
                         ManagerPill(
-                          label: controller.discordInstalled
-                              ? 'Discord ${controller.discordVersion}'
-                              : 'Discord missing',
+                          label: context.t(
+                            controller.discordInstalled ? 'Discord {version}' : 'Discord missing',
+                            controller.discordInstalled
+                                ? {'version': controller.discordVersion}
+                                : null,
+                          ),
                           tone: controller.discordInstalled ? 'neutral' : 'bad',
                         ),
                       ],
@@ -101,12 +112,32 @@ class HomePage extends StatelessWidget {
         ),
         KeyValueCard(
           entries: [
-            ('Runtime', '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
-            ('Equicord API', '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 compatible'}'),
-            ('BetterChudcord API', 'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'),
-            ('Plugins', '${plugins.length} bundled · ${external.length} external'),
-            ('Enabled', '${controller.enabledPluginCount} active'),
-            ('Plugin sync', controller.remotePluginsSynced ? 'Remote prefs available' : 'Not synced yet'),
+            (context.t('Runtime'), '${controller.runtimeInfo['engine'] ?? 'Rust + QuickJS'}'),
+            (
+              context.t('Equicord API'),
+              '${controller.runtimeInfo['equicordApi'] ?? 'Equicord 2 compatible'}'
+            ),
+            (
+              context.t('BetterChudcord API'),
+              'v${controller.runtimeInfo['betterchudcordApi'] ?? 1}'
+            ),
+            (
+              context.t('Plugins'),
+              context.t('{count} bundled · {external} external', {
+                'count': '${plugins.length}',
+                'external': '${external.length}',
+              }),
+            ),
+            (
+              context.t('Enabled'),
+              context.t('{count} active', {'count': '${controller.enabledPluginCount}'}),
+            ),
+            (
+              context.t('Plugin sync'),
+              context.t(
+                controller.remotePluginsSynced ? 'Remote prefs available' : 'Not synced yet',
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -117,14 +148,14 @@ class HomePage extends StatelessWidget {
             children: [
               PillButton(
                 glyph: ManagerGlyphs.discord,
-                label: 'Open Discord',
+                label: context.t('Open Discord'),
                 filled: true,
                 onPressed: () async {
                   final ok = await controller.openDiscord();
                   if (context.mounted) {
                     showManagerBanner(
                       context,
-                      ok ? 'Opening Discord' : 'Could not open Discord',
+                      context.t(ok ? 'Opening Discord' : 'Could not open Discord'),
                       level: ok ? BannerLevel.info : BannerLevel.error,
                     );
                   }
@@ -132,17 +163,21 @@ class HomePage extends StatelessWidget {
               ),
               PillButton(
                 glyph: ManagerGlyphs.settings,
-                label: 'Discord app info',
+                label: context.t('Discord app info'),
                 onPressed: () async {
                   final ok = await controller.openDiscordSettings();
                   if (context.mounted && !ok) {
-                    showManagerBanner(context, 'Could not open app info', level: BannerLevel.error);
+                    showManagerBanner(
+                      context,
+                      context.t('Could not open app info'),
+                      level: BannerLevel.error,
+                    );
                   }
                 },
               ),
               PillButton(
                 glyph: ManagerGlyphs.refresh,
-                label: 'Refresh',
+                label: context.t('Refresh'),
                 onPressed: () => controller.load(),
               ),
             ],
@@ -152,8 +187,10 @@ class HomePage extends StatelessWidget {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'Phoenix plugins run inside Discord through the Rust runtime. '
-            'The Equicord 2 API and BetterChudcord API are available to every plugin.',
+            context.t(
+              'Phoenix plugins run inside Discord through the Rust runtime. '
+              'The Equicord 2 API and BetterChudcord API are available to every plugin.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -181,28 +218,43 @@ class HomePage extends StatelessWidget {
         const SizedBox(height: 8),
         KeyValueCard(
           entries: [
-            ('Runtime log', runtimeStarted ? 'Started in this session' : 'No runtime log yet'),
-            ('ClientAccessGate', gate ? 'Bypass active' : 'Not observed'),
-            ('Silent typing hook', silentTyping ? 'Patched' : 'Inactive'),
-            ('Loaded plugins', loadedPlugins.isEmpty ? 'None' : loadedPlugins.join(', ')),
-            ('Log updated', controller.runtimeLogUpdatedAt == 0
-                ? 'Never'
-                : DateTime.fromMillisecondsSinceEpoch(controller.runtimeLogUpdatedAt)
-                    .toLocal()
-                    .toString()
-                    .split('.')
-                    .first),
+            (
+              context.t('Runtime log'),
+              context.t(runtimeStarted ? 'Started in this session' : 'No runtime log yet'),
+            ),
+            (
+              context.t('ClientAccessGate'),
+              context.t(gate ? 'Bypass active' : 'Not observed'),
+            ),
+            (
+              context.t('Silent typing hook'),
+              context.t(silentTyping ? 'Patched' : 'Inactive'),
+            ),
+            (
+              context.t('Loaded plugins'),
+              loadedPlugins.isEmpty ? context.t('None') : loadedPlugins.join(', '),
+            ),
+            (
+              context.t('Log updated'),
+              controller.runtimeLogUpdatedAt == 0
+                  ? context.t('Never')
+                  : DateTime.fromMillisecondsSinceEpoch(controller.runtimeLogUpdatedAt)
+                      .toLocal()
+                      .toString()
+                      .split('.')
+                      .first,
+            ),
           ],
         ),
         if (recent.isNotEmpty) ...[
           const SizedBox(height: 8),
-          const _SectionLabel('Recent runtime log'),
+          _SectionLabel(context.t('Recent runtime log')),
           MonospaceBlock(text: recent.join('\n'), maxHeight: 220),
         ] else
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin, vertical: 8),
             child: Text(
-              'Launch Discord in Phoenix mode to start the runtime and populate logs.',
+              context.t('Launch Discord in Phoenix mode to start the runtime and populate logs.'),
               style: AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -217,15 +269,19 @@ class HomePage extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         ClientModeCard(
-          title: 'ReactJS (legacy)',
-          subtitle: 'The classic React Native Discord client with the injected BetterChudcord Hermes bundle.',
+          title: context.t('ReactJS (legacy)'),
+          subtitle: context.t(
+            'The classic React Native Discord client with the injected BetterChudcord Hermes bundle.',
+          ),
           glyph: ManagerGlyphs.code,
           selected: controller.clientMode == 'legacy',
           onTap: () => _setMode(context, 'legacy'),
         ),
         ClientModeCard(
-          title: 'Phoenix (Rust)',
-          subtitle: 'Discord\'s native Rust client with the Rust plugin runtime, gate bypass and plugin hooks.',
+          title: context.t('Phoenix (Rust)'),
+          subtitle: context.t(
+            'Discord\'s native Rust client with the Rust plugin runtime, gate bypass and plugin hooks.',
+          ),
           glyph: ManagerGlyphs.bolt,
           selected: controller.clientMode == 'phoenix',
           onTap: () => _setMode(context, 'phoenix'),
@@ -234,7 +290,9 @@ class HomePage extends StatelessWidget {
         Padding(
           padding: EdgeInsets.symmetric(horizontal: context.listInsets.margin),
           child: Text(
-            'Discord applies the selected client on its next launch. Close Discord completely before reopening it.',
+            context.t(
+              'Discord applies the selected client on its next launch. Close Discord completely before reopening it.',
+            ),
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: context.colorScheme.onSurfaceVariant),
@@ -252,20 +310,20 @@ class HomePage extends StatelessWidget {
           items: [
             ActionTile(
               glyph: ManagerGlyphs.discord,
-              title: 'Open Discord',
-              subtitle: 'Launch the selected client',
+              title: context.t('Open Discord'),
+              subtitle: context.t('Launch the selected client'),
               onPressed: () => controller.openDiscord(),
             ),
             ActionTile(
               glyph: ManagerGlyphs.settings,
-              title: 'Discord app info',
-              subtitle: 'Open Android application settings',
+              title: context.t('Discord app info'),
+              subtitle: context.t('Open Android application settings'),
               onPressed: () => controller.openDiscordSettings(),
             ),
             ActionTile(
               glyph: ManagerGlyphs.refresh,
-              title: 'Refresh manager state',
-              subtitle: 'Reload remote preferences, plugins and runtime logs',
+              title: context.t('Refresh manager state'),
+              subtitle: context.t('Reload remote preferences, plugins and runtime logs'),
               onPressed: () => controller.load(),
             ),
           ],
@@ -273,8 +331,8 @@ class HomePage extends StatelessWidget {
         const SizedBox(height: 8),
         ActionTile(
           glyph: ManagerGlyphs.plugins,
-          title: 'Manage Phoenix plugins',
-          subtitle: 'Open the bundled plugin manager',
+          title: context.t('Manage Phoenix plugins'),
+          subtitle: context.t('Open the bundled plugin manager'),
           onPressed: () => onNavigate(category: 2, tab: 0, subtab: 0),
         ),
       ],
@@ -287,7 +345,12 @@ class HomePage extends StatelessWidget {
     final label = mode == 'phoenix' ? 'Phoenix' : 'ReactJS';
     showManagerBanner(
       context,
-      pushed ? 'Saved: $label' : 'Saved locally: $label (LSPosed service not connected)',
+      pushed
+          ? context.t('Saved: {label}', {'label': label})
+          : context.t(
+              'Saved locally: {label} (LSPosed service not connected)',
+              {'label': label},
+            ),
       level: pushed ? BannerLevel.success : BannerLevel.warning,
     );
   }

@@ -8,9 +8,29 @@ import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 /** Backend for the Flutter manager UI. */
 object ManagerBridge {
+
+    private const val MANAGER_PREFS = "manager_prefs"
+    private const val LANGUAGE_KEY = "manager_language"
+
+    /** Manager-only UI language ("zh" or "en"); never synced to Discord. */
+    fun managerLanguage(ctx: Context): String {
+        val saved = ctx.getSharedPreferences(MANAGER_PREFS, Context.MODE_PRIVATE)
+            .getString(LANGUAGE_KEY, null)
+        if (saved == "zh" || saved == "en") return saved
+        return if (Locale.getDefault().language == "zh") "zh" else "en"
+    }
+
+    fun setManagerLanguage(ctx: Context, language: String): Boolean {
+        if (language != "zh" && language != "en") return false
+        return ctx.getSharedPreferences(MANAGER_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(LANGUAGE_KEY, language)
+            .commit()
+    }
 
     fun getState(ctx: Context): Map<String, Any?> {
         val prefs = ctx.getSharedPreferences(ClientMode.PREFS, Context.MODE_PRIVATE)
@@ -50,6 +70,7 @@ object ManagerBridge {
             "legacySettings" to prefs.getString(ClientMode.LEGACY_SETTINGS_KEY, null),
             "pluginSettings" to prefs.getString(ClientMode.PLUGIN_SETTINGS_KEY, "{}"),
             "externalDir" to File(ctx.filesDir, "external-plugins").absolutePath,
+            "managerLanguage" to managerLanguage(ctx),
         )
     }
 

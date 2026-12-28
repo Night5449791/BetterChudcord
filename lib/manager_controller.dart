@@ -10,12 +10,23 @@ class ManagerController extends ChangeNotifier {
   bool loading = true;
   String? error;
 
+  /// Manager-only UI language ("zh" or "en"). Changing it rebuilds the app.
+  final ValueNotifier<String> languageNotifier = ValueNotifier<String>('en');
+
   ManagerController() {
     ManagerApi.setServiceListener((_) {
       load(silent: true);
     });
     load();
   }
+
+  @override
+  void dispose() {
+    languageNotifier.dispose();
+    super.dispose();
+  }
+
+  String get language => languageNotifier.value;
 
   Future<void> load({bool silent = false}) async {
     if (!silent) {
@@ -25,11 +36,27 @@ class ManagerController extends ChangeNotifier {
     try {
       state = await ManagerApi.getState();
       error = null;
+      final savedLanguage = state?['managerLanguage'];
+      if ((savedLanguage == 'zh' || savedLanguage == 'en') &&
+          savedLanguage != languageNotifier.value) {
+        languageNotifier.value = savedLanguage as String;
+      }
     } catch (e) {
       error = '$e';
     }
     loading = false;
     notifyListeners();
+  }
+
+  Future<bool> setLanguage(String language) async {
+    if (language != 'zh' && language != 'en') return false;
+    final ok = await ManagerApi.setManagerLanguage(language);
+    if (ok) {
+      state?['managerLanguage'] = language;
+      languageNotifier.value = language;
+      notifyListeners();
+    }
+    return ok;
   }
 
   String get moduleVersion => '${state?['moduleVersion'] ?? '?'}';
