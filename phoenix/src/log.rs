@@ -62,6 +62,7 @@ pub fn write(level: &str, message: &str) {
     write_file(level, message);
 }
 
+#[allow(dead_code)]
 pub fn debug(message: &str) {
     write("debug", message);
 }

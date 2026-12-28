@@ -4,6 +4,13 @@ An LSPosed module for the official Discord Android app (`com.discord`) that adds
 
 Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
 
+## Phoenix port (Rust + Flutter)
+
+- The module app UI is now Flutter (`lib/main.dart`): a manager for Discord/BetterChudcord with client-mode switch, Phoenix plugin toggles, runtime status and quick actions.
+- The native runtime is Rust (`phoenix/`) using QuickJS via `rquickjs`: it embeds Equicord 2's `prelude.js`/`polyfills.js` for plugin compatibility and adds the BetterChudcord API (`betterchudcord` global).
+- Bundled Equicord 2 plugins (currently `SilentTyping`) run inside Discord Phoenix; Phoenix gate bypass and silent typing native hooks are applied from Rust.
+- See `docs/PHOENIX_API.md` and `TODO.md` for the API reference and remaining work.
+
 ## Features
 
 - **No Track** (on by default): blocks Sentry / analytics `initSentry` and `track` calls from JS; blocks Sentry initialization, AppsFlyer `start`, and libdiscore crash-reporting hooks natively.
@@ -24,9 +31,11 @@ Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
 ## Project layout
 
 ```
-app/                     Android / LSPosed module (Kotlin)
-  src/main/kotlin/...    Main.kt, NativeTweaks.kt, NativeSettings.kt
-  src/main/assets/       xposed_init, betterchudcord.bundle (build output)
+lib/main.dart            Flutter manager UI
+android/app/             Android / LSPosed host (Kotlin + Flutter embedding)
+  src/main/kotlin/...    Main.kt, MainActivity.kt, ManagerBridge.kt, NativeTweaks.kt
+  src/main/assets/       betterchudcord.bundle (build output), phoenix/ JS API, phoenix-plugins/
+phoenix/                 Rust Phoenix runtime (QuickJS plugin engine, native hooks, JNI)
 bundle/                  JS bundle source (esbuild + hermes-compiler)
   src/metro.js           __d / __r hooks, module registry, finders
   src/patcher.js         before / after / instead
@@ -44,13 +53,13 @@ Requirements: Node.js 20+, JDK 17+, Android SDK (platform 36, build-tools 36.0.0
 ```bash
 cd bundle
 npm ci
-npm run build          # writes app/src/main/assets/betterchudcord.bundle
+npm run build          # writes android/app/src/main/assets/betterchudcord.bundle
 
 cd ..
 ./gradlew :app:assembleDebug
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk`.
+Output: `build/app/outputs/flutter-apk/app-debug.apk`.
 
 Pushing to `master`/`main` runs `.github/workflows/build.yml`, which rebuilds the Hermes bundle, builds the APK, and uploads the `BetterChudcord-debug` artifact.
 

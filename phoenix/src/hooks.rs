@@ -197,10 +197,10 @@ pub fn set_silent_typing(enabled: bool) -> bool {
         return false;
     }
     let target = base + TYPING_OFFSET;
-    let (want, other, label) = if enabled {
-        (&TYPING_PATCH, &TYPING_ORIG, "patch")
+    let (want, other, action) = if enabled {
+        (&TYPING_PATCH, &TYPING_ORIG, "patched")
     } else {
-        (&TYPING_ORIG, &TYPING_PATCH, "restore")
+        (&TYPING_ORIG, &TYPING_PATCH, "restored")
     };
     unsafe {
         let current = std::slice::from_raw_parts(target as *const u8, 4);
@@ -220,7 +220,7 @@ pub fn set_silent_typing(enabled: bool) -> bool {
     }
     SILENT_TYPING.store(enabled, Ordering::Release);
     log::info(&format!(
-        "Phoenix silent typing {label}ed at libapp.so+0x{TYPING_OFFSET:x} (enabled={enabled})"
+        "Phoenix silent typing {action} at libapp.so+0x{TYPING_OFFSET:x} (enabled={enabled})"
     ));
     true
     }

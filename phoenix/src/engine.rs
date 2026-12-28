@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -35,7 +34,6 @@ struct LiveContext {
 }
 
 struct Loaded {
-    name: String,
     live: Option<LiveContext>,
     running: bool,
 }
@@ -183,7 +181,6 @@ impl Engine {
                     self.drain_jobs();
                 }
                 self.loaded.push(Loaded {
-                    name,
                     live: Some(live),
                     running: enabled,
                 });
@@ -404,9 +401,4 @@ fn parse_author(value: &str) -> Value {
         }
     }
     json!({ "name": value })
-}
-
-#[allow(dead_code)]
-fn ensure_parent(path: &Path) -> bool {
-    fs::create_dir_all(path.parent().unwrap_or(path)).is_ok()
 }

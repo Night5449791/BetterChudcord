@@ -77,7 +77,6 @@ impl TimerStore {
 
 pub struct Shared {
     pub files_dir: PathBuf,
-    pub betterchudcord_dir: PathBuf,
     pub plugin_dir: PathBuf,
     pub plugin_data_dir: PathBuf,
     pub settings_path: PathBuf,
@@ -95,7 +94,6 @@ impl Shared {
         let _ = fs::create_dir_all(&plugin_data_dir);
         Arc::new(Self {
             files_dir,
-            betterchudcord_dir,
             plugin_dir,
             plugin_data_dir,
             settings_path,

@@ -1,3 +1,10 @@
+## Phoenix 移植（Rust + Flutter）
+
+- 模块应用 UI 已改为 Flutter（`lib/main.dart`）：可管理 Discord/BetterChudcord，包括客户端切换、Phoenix 插件开关、运行状态与快捷操作。
+- 原生运行时已用 Rust 重写（`phoenix/`），通过 `rquickjs` 嵌入 QuickJS，内置 Equicord 2 的 `prelude.js`/`polyfills.js` 兼容层，并提供 BetterChudcord 自有 API（全局 `betterchudcord`）。
+- 内置 Equicord 2 插件（目前为 `SilentTyping`）可在 Discord Phoenix 中运行，Phoenix 访问门禁绕过与静默输入原生 Hook 均由 Rust 应用。
+- API 说明见 `docs/PHOENIX_API.md`，剩余工作见 `TODO.md`。
+
 # BetterChudcord
 
 面向官方 Discord Android（`com.discord`）的 LSPosed 模块：不修改 APK，在 Discord 进程内先注入自己的 Hermes JS bundle，再加载 Discord 原版 bundle。通过 hook React Native 公开的 `JSBundleLoader` 工厂方法完成注入，Kotlin 侧再提供少量原生增强。整体思路类似 Equicord / RevengeXposed。
