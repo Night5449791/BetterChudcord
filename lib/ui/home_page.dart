@@ -2,10 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../glyphs.dart';
+import 'glyphs.dart';
 import '../manager_controller.dart';
-import '../navigation.dart';
-import '../widgets.dart';
+import 'navigation.dart';
+import 'widgets.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({
@@ -46,7 +46,7 @@ class HomePage extends StatelessWidget {
                 height: 46,
                 decoration: ShapeDecoration(
                   color: scheme.primary,
-                  shape: AppShape.listGroup,
+                  shape: AppShape.all(AppCorner.listGroup),
                 ),
                 child: Center(
                   child: GlyphIcon(ManagerGlyphs.bolt, size: 26, color: scheme.onPrimary),

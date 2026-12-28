@@ -314,6 +314,9 @@ object ManagerBridge {
     private fun readObject(raw: String?): JSONObject =
         runCatching { JSONObject(raw ?: "{}") }.getOrDefault(JSONObject())
 
+    private fun jsonToValue(array: JSONArray): List<Any?> =
+        (0 until array.length()).map { jsonValue(array.opt(it)) }
+
     private fun jsonValue(value: Any?): Any? = when (value) {
         null, JSONObject.NULL -> null
         is JSONObject -> jsonToMap(value)

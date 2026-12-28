@@ -187,7 +187,7 @@ private fun writeRemoteFile(service: XposedService, name: String, bytes: ByteArr
     runCatching {
         val pfd = service.openRemoteFile(name)
         ParcelFileDescriptor.AutoCloseOutputStream(pfd).use { out ->
-            out.channel.truncate(0)
+            runCatching { out.channel.truncate(0) }
             out.write(bytes)
             out.flush()
         }

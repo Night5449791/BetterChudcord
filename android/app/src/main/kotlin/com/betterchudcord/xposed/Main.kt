@@ -353,8 +353,15 @@ class Main : XposedModule() {
                     ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
                 }
             }.getOrNull() ?: continue
-            runCatching { File(dir, fileName).writeBytes(bytes) }
-                .onSuccess { current.add(fileName) }
+            runCatching {
+                val target = File(dir, fileName)
+                val tmp = File(dir, "$fileName.tmp")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(bytes)
+                    tmp.delete()
+                }
+            }.onSuccess { current.add(fileName) }
         }
         for (i in 0 until previous.length()) {
             val old = previous.optString(i)
@@ -386,6 +393,7 @@ class Main : XposedModule() {
                             last = text
                             val intent = Intent()
                                 .setClassName("com.betterchudcord.xposed", "com.betterchudcord.xposed.LogReceiver")
+                                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                                 .putExtra("log", text)
                             appCtx.sendBroadcast(intent)
                         }

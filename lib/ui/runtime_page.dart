@@ -2,10 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../glyphs.dart';
+import 'glyphs.dart';
 import '../manager_controller.dart';
-import '../navigation.dart';
-import '../widgets.dart';
+import 'navigation.dart';
+import 'widgets.dart';
 
 class RuntimePage extends StatelessWidget {
   const RuntimePage({

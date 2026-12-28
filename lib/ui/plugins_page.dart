@@ -6,10 +6,10 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../glyphs.dart';
+import 'glyphs.dart';
 import '../manager_controller.dart';
-import '../navigation.dart';
-import '../widgets.dart';
+import 'navigation.dart';
+import 'widgets.dart';
 
 class PluginsPage extends StatefulWidget {
   const PluginsPage({
@@ -53,11 +53,9 @@ class _PluginsPageState extends State<PluginsPage> {
   Widget _bundled(BuildContext context) {
     final selected = _selectedPlugin;
     if (selected != null) {
-      final plugin = widget.controller.plugins
-          .where((item) => item['name'] == selected)
-          .cast<Map<String, dynamic>?>()
-          .firstWhere((item) => true, orElse: () => null);
-      if (plugin != null) return _pluginDetail(context, plugin);
+      for (final plugin in widget.controller.plugins) {
+        if (plugin['name'] == selected) return _pluginDetail(context, plugin);
+      }
     }
 
     final query = _searchController.text.trim().toLowerCase();
