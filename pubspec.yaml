@@ -1,14 +1,17 @@
 name: betterchudcord
 description: BetterChudcord manager for Discord and the BetterChudcord LSPosed module.
 publish_to: 'none'
-version: 0.6.0+25
+version: 0.7.0+26
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  prism_ui: ^0.2.0
 
 flutter:
   uses-material-design: true

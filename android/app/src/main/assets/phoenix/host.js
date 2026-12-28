@@ -253,7 +253,59 @@
         takeCommandArgs() { return "null"; },
         sendBotMessage() { return "null"; },
         updateMessage() { return false; },
-        dataStoreOp() { return "{}"; },
+        dataStoreOp(store, op, payloadJson) {
+            const storeName = String(store ?? "default");
+            let data = {};
+            try {
+                const raw = native.readDataStore(storeName);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed;
+                }
+            } catch (_) {}
+            let payload = {};
+            try { payload = JSON.parse(payloadJson || "{}"); } catch (_) {}
+            const save = () => {
+                try { native.writeDataStore(storeName, JSON.stringify(data)); } catch (_) {}
+            };
+            switch (op) {
+                case "get":
+                    return JSON.stringify({
+                        value: {
+                            found: Object.prototype.hasOwnProperty.call(data, payload.key),
+                            value: data[payload.key],
+                        },
+                    });
+                case "set":
+                    data[payload.key] = payload.value;
+                    save();
+                    return JSON.stringify({ value: null });
+                case "setMany":
+                    for (const [key, value] of payload.entries || []) data[key] = value;
+                    save();
+                    return JSON.stringify({ value: null });
+                case "del":
+                    delete data[payload.key];
+                    save();
+                    return JSON.stringify({ value: null });
+                case "delMany":
+                    for (const key of payload.keys || []) delete data[key];
+                    save();
+                    return JSON.stringify({ value: null });
+                case "clear":
+                    data = {};
+                    save();
+                    return JSON.stringify({ value: null });
+                case "keys":
+                    return JSON.stringify({ value: Object.keys(data) });
+                case "entries":
+                    return JSON.stringify({ value: Object.entries(data) });
+                case "values":
+                    return JSON.stringify({ value: Object.values(data) });
+                default:
+                    return JSON.stringify({ error: "unsupported dataStore operation: " + op });
+            }
+        },
         syncOp() { return JSON.stringify({ ok: false }); },
         cloudRequest() {},
         settingsTab() { return null; },

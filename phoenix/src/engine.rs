@@ -44,6 +44,7 @@ struct Engine {
     shared: Arc<Shared>,
     runtime: Runtime,
     last_mtime: Option<std::time::SystemTime>,
+    last_plugin_mtime: Option<std::time::SystemTime>,
 }
 
 #[cfg(not(target_os = "android"))]
@@ -93,9 +94,14 @@ pub fn run(files_dir: &str, _libapp_base: usize) {
 
         if last_check.elapsed() >= Duration::from_millis(400) {
             last_check = Instant::now();
-            let current = shared.settings_mtime();
-            if current != engine.last_mtime {
-                log::info("equicord-settings.json changed; reloading Phoenix plugins");
+            let settings_changed = shared.settings_mtime() != engine.last_mtime;
+            let plugins_changed = shared.plugin_dir_mtime() != engine.last_plugin_mtime;
+            if settings_changed || plugins_changed {
+                log::info(if settings_changed {
+                    "equicord-settings.json changed; reloading Phoenix plugins"
+                } else {
+                    "phoenix-plugins folder changed; reloading Phoenix plugins"
+                });
                 engine.reload();
             }
         }
@@ -111,6 +117,7 @@ impl Engine {
             shared,
             runtime,
             last_mtime: None,
+            last_plugin_mtime: None,
         })
     }
 
@@ -161,6 +168,7 @@ impl Engine {
             self.load_source(source);
         }
         self.last_mtime = self.shared.settings_mtime();
+        self.last_plugin_mtime = self.shared.plugin_dir_mtime();
     }
 
     fn load_source(&mut self, source: Source) {

@@ -108,6 +108,12 @@ impl Shared {
             .ok()
     }
 
+    pub fn plugin_dir_mtime(&self) -> Option<SystemTime> {
+        fs::metadata(&self.plugin_dir)
+            .and_then(|meta| meta.modified())
+            .ok()
+    }
+
     pub fn read_settings(&self) -> Option<String> {
         fs::read_to_string(&self.settings_path).ok()
     }
@@ -132,8 +138,31 @@ impl Shared {
         write_atomic(&self.storage_path(plugin), data)
     }
 
+    pub fn read_data_store(&self, store: &str) -> Option<String> {
+        fs::read_to_string(self.datastore_path(store)).ok()
+    }
+
+    pub fn write_data_store(&self, store: &str, data: &str) -> bool {
+        write_atomic(&self.datastore_path(store), data)
+    }
+
     fn storage_path(&self, plugin: &str) -> PathBuf {
         self.plugin_data_dir.join(format!("{plugin}.json"))
+    }
+
+    fn datastore_path(&self, store: &str) -> PathBuf {
+        let sanitized: String = store
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        self.plugin_data_dir
+            .join(format!("datastore-{sanitized}.json"))
     }
 }
 
@@ -210,6 +239,21 @@ pub fn native_object<'js>(
         "writeStorage",
         Function::new(ctx.clone(), move |data: String| -> bool {
             state.write_storage(&name, &data)
+        })?,
+    )?;
+
+    let state = shared.clone();
+    native.set(
+        "readDataStore",
+        Function::new(ctx.clone(), move |store: String| -> Option<String> {
+            state.read_data_store(&store)
+        })?,
+    )?;
+    let state = shared.clone();
+    native.set(
+        "writeDataStore",
+        Function::new(ctx.clone(), move |store: String, data: String| -> bool {
+            state.write_data_store(&store, &data)
         })?,
     )?;
 

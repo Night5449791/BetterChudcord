@@ -1,14 +1,18 @@
 package com.betterchudcord.xposed
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -50,16 +54,21 @@ class Main : XposedModule() {
             if (ctx != null) {
                 runCatching {
                     when (key) {
-                        null -> {
-                            applyClientMode(ctx)
+                        null -> applyAllRemoteSettings(ctx)
+                        ClientMode.KEY -> applyClientMode(ctx)
+                        ClientMode.PLUGINS_KEY -> {
+                            syncExternalPlugins(ctx)
                             applyPhoenixPlugins(ctx)
                         }
-                        ClientMode.KEY -> applyClientMode(ctx)
-                        ClientMode.PLUGINS_KEY -> applyPhoenixPlugins(ctx)
+                        ClientMode.PLUGIN_SETTINGS_KEY -> applyPhoenixPluginSettings(ctx)
+                        ClientMode.LEGACY_SETTINGS_KEY -> applyLegacySettings(ctx)
+                        ClientMode.EXTERNAL_REVISION_KEY -> syncExternalPlugins(ctx)
                     }
                 }.onFailure { log(Log.WARN, TAG, "apply updated remote setting failed: $it") }
             }
         }
+
+    private val logMirrorStarted = AtomicBoolean(false)
 
     @Volatile
     private var extractedBundlePath: String? = null
@@ -135,10 +144,8 @@ class Main : XposedModule() {
                         if (appContext == null) appContext = base.applicationContext ?: base
                         if (clientModeInitialized.compareAndSet(false, true)) {
                             val ctx = appContext ?: base
-                            runCatching {
-                                applyClientMode(ctx)
-                                applyPhoenixPlugins(ctx)
-                            }.onFailure { log(Log.WARN, TAG, "apply initial settings failed: $it") }
+                            runCatching { applyAllRemoteSettings(ctx) }
+                                .onFailure { log(Log.WARN, TAG, "apply initial settings failed: $it") }
                         }
                     }
                     return result
@@ -170,6 +177,15 @@ class Main : XposedModule() {
             .putInt("phoenix_crash_loop_count", 0)
             .commit()
         log(Log.INFO, TAG, "applied native client mode: $mode (commit=$committed)")
+    }
+
+    private fun applyAllRemoteSettings(ctx: Context) {
+        applyClientMode(ctx)
+        syncExternalPlugins(ctx)
+        applyPhoenixPlugins(ctx)
+        applyPhoenixPluginSettings(ctx)
+        applyLegacySettings(ctx)
+        startLogMirror(ctx)
     }
 
     /**
@@ -219,6 +235,181 @@ class Main : XposedModule() {
             tmp.delete()
         }
         log(Log.INFO, TAG, "applied Phoenix plugin settings: $raw")
+    }
+
+    private fun equicordSettingsFile(ctx: Context) =
+        File(ctx.filesDir, "betterchudcord/equicord-settings.json")
+
+    private fun legacySettingsFile(ctx: Context) =
+        File(ctx.filesDir, "betterchudcord/settings.json")
+
+    private fun readJsonFile(file: File): JSONObject =
+        if (file.isFile) runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject()) else JSONObject()
+
+    private fun writeJsonAtomic(file: File, obj: JSONObject) {
+        val parent = file.parentFile
+        if (parent != null && !parent.exists()) parent.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(obj.toString(2))
+        if (!tmp.renameTo(file)) {
+            file.writeText(obj.toString(2))
+            tmp.delete()
+        }
+    }
+
+    /**
+     * Merges per-plugin setting overrides managed by the Flutter plugin editor into
+     * `equicord-settings.json` without touching each plugin's `enabled` flag.
+     */
+    @Synchronized
+    private fun applyPhoenixPluginSettings(ctx: Context) {
+        val prefs = remoteClientPrefs ?: runCatching {
+            getRemotePreferences(ClientMode.PREFS).also { remoteClientPrefs = it }
+        }.getOrNull() ?: return
+        val raw = prefs.getString(ClientMode.PLUGIN_SETTINGS_KEY, null) ?: return
+        val incoming = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val file = equicordSettingsFile(ctx)
+        val root = readJsonFile(file)
+        val plugins = root.optJSONObject("plugins") ?: JSONObject().also { root.put("plugins", it) }
+        var changed = !file.isFile
+        val names = incoming.keys()
+        while (names.hasNext()) {
+            val name = names.next()
+            val incomingRecord = incoming.optJSONObject(name) ?: continue
+            val record = plugins.optJSONObject(name) ?: JSONObject().also {
+                plugins.put(name, it)
+                changed = true
+            }
+            val keys = incomingRecord.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = incomingRecord.opt(key) ?: continue
+                if (!record.has(key) || record.opt(key)?.toString() != value.toString()) {
+                    record.put(key, value)
+                    changed = true
+                }
+            }
+        }
+        if (!changed) return
+        root.put("plugins", plugins)
+        writeJsonAtomic(file, root)
+        log(Log.INFO, TAG, "applied Phoenix plugin settings overrides")
+    }
+
+    /**
+     * Merges manager-edited legacy ReactJS settings into Discord's
+     * `files/betterchudcord/settings.json`.
+     */
+    @Synchronized
+    private fun applyLegacySettings(ctx: Context) {
+        val prefs = remoteClientPrefs ?: runCatching {
+            getRemotePreferences(ClientMode.PREFS).also { remoteClientPrefs = it }
+        }.getOrNull() ?: return
+        val raw = prefs.getString(ClientMode.LEGACY_SETTINGS_KEY, null) ?: return
+        val incoming = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val file = legacySettingsFile(ctx)
+        val root = readJsonFile(file)
+        mergeJson(root, incoming)
+        writeJsonAtomic(file, root)
+        log(Log.INFO, TAG, "applied legacy BetterChudcord settings")
+    }
+
+    private fun mergeJson(target: JSONObject, source: JSONObject) {
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = source.opt(key) ?: continue
+            if (value is JSONObject) {
+                val child = target.optJSONObject(key) ?: JSONObject().also { target.put(key, it) }
+                mergeJson(child, value)
+            } else {
+                target.put(key, value)
+            }
+        }
+    }
+
+    /**
+     * Copies external plugin bundles from LSPosed remote files into Discord's
+     * `files/betterchudcord/phoenix-plugins/` folder and removes stale files.
+     */
+    @Synchronized
+    private fun syncExternalPlugins(ctx: Context) {
+        val remoteNames = runCatching {
+            listRemoteFiles()?.filter { it.startsWith("plugin-") && it.endsWith(".js") }
+                ?: emptyList()
+        }.getOrDefault(emptyList())
+        val dir = File(ctx.filesDir, "betterchudcord/phoenix-plugins")
+        if (!dir.exists() && !dir.mkdirs()) return
+        val syncPrefs = ctx.getSharedPreferences("betterchudcord_sync", Context.MODE_PRIVATE)
+        val previous = runCatching {
+            JSONArray(syncPrefs.getString("external_plugins", "[]"))
+        }.getOrDefault(JSONArray())
+        val current = mutableListOf<String>()
+        for (remoteName in remoteNames) {
+            val fileName = remoteName.removePrefix("plugin-")
+            if (fileName.isEmpty() || fileName.contains('/') || fileName.contains("..")) continue
+            val bytes = runCatching {
+                openRemoteFile(remoteName).use { pfd ->
+                    ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
+                }
+            }.getOrNull() ?: continue
+            runCatching { File(dir, fileName).writeBytes(bytes) }
+                .onSuccess { current.add(fileName) }
+        }
+        for (i in 0 until previous.length()) {
+            val old = previous.optString(i)
+            if (old.isNotEmpty() && old !in current) {
+                runCatching { File(dir, old).delete() }
+            }
+        }
+        syncPrefs.edit().putString("external_plugins", JSONArray(current).toString()).commit()
+        if (current.isNotEmpty()) {
+            log(Log.INFO, TAG, "synced external Phoenix plugins: $current")
+        }
+    }
+
+    /**
+     * Mirrors the Rust runtime log into the manager app through an explicit broadcast so the
+     * Flutter UI can show logs without sharing Discord's private storage.
+     */
+    private fun startLogMirror(ctx: Context) {
+        if (!logMirrorStarted.compareAndSet(false, true)) return
+        val appCtx = ctx.applicationContext ?: ctx
+        Thread({
+            var last = ""
+            while (true) {
+                try {
+                    val file = File(appCtx.filesDir, "betterchudcord/phoenix-runtime.log")
+                    if (file.isFile) {
+                        val text = readTail(file, 48 * 1024)
+                        if (text.isNotEmpty() && text != last) {
+                            last = text
+                            val intent = Intent()
+                                .setClassName("com.betterchudcord.xposed", "com.betterchudcord.xposed.LogReceiver")
+                                .putExtra("log", text)
+                            appCtx.sendBroadcast(intent)
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                try {
+                    Thread.sleep(2000)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "betterchudcord-log-mirror").apply { isDaemon = true }.start()
+    }
+
+    private fun readTail(file: File, maxBytes: Int): String {
+        RandomAccessFile(file, "r").use { raf ->
+            val length = raf.length()
+            val start = (length - maxBytes).coerceAtLeast(0)
+            val buffer = ByteArray((length - start).toInt())
+            raf.seek(start)
+            raf.readFully(buffer)
+            return String(buffer, Charsets.UTF_8)
+        }
     }
 
     /**
