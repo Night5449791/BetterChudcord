@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -55,15 +55,26 @@ jobs:
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           sdkmanager --sdk_root="$ANDROID_HOME" --install "platforms;android-36" "platform-tools" "build-tools;36.0.0" "ndk;27.2.12479018"
 
-      - name: Build native Phoenix access bypass
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: phoenix -> target
+
+      - name: Build Rust Phoenix runtime
         run: |
           NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          export CC_aarch64_linux_android="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
+          cargo build --manifest-path phoenix/Cargo.toml --release --target aarch64-linux-android
           mkdir -p app/src/main/jniLibs/arm64-v8a
-          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
-            -shared -fPIC -O2 -Wall -Wextra \
-            app/src/main/cpp/phoenix_patch.c \
-            -o app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so \
-            -llog
+          cp phoenix/target/aarch64-linux-android/release/libbetterchudcord.so app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
           test -s app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libbetterchudcord.so
 

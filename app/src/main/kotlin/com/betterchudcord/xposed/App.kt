@@ -6,9 +6,9 @@ import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Connects to the libxposed framework service so [SettingsActivity] can store the
- * client-mode choice in LSPosed's remote preferences, which the module running inside
- * Discord reads and watches dynamically.
+ * Connects to the libxposed framework service so the launcher app can store
+ * BetterChudcord preferences in LSPosed's remote preferences, which the module
+ * running inside Discord reads and watches dynamically.
  */
 class App : Application(), XposedServiceHelper.OnServiceListener {
 
@@ -35,27 +35,51 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
     }
 
     /**
-     * Remote preferences are the source of truth. A pending local choice (saved before the
-     * service binder arrived) is pushed first; otherwise the local cache mirrors the remote.
+     * Remote preferences are the source of truth. Pending local values (saved before the
+     * service binder arrived) are pushed first; otherwise the local cache mirrors the remote.
      */
     private fun syncWithRemote(service: XposedService) {
         val prefs = getSharedPreferences(ClientMode.PREFS, MODE_PRIVATE)
+        syncMode(service, prefs)
+        syncPlugins(service, prefs)
+    }
+
+    private fun syncMode(service: XposedService, prefs: android.content.SharedPreferences) {
         val local = prefs.getString(ClientMode.KEY, null)
         val validLocal = local == ClientMode.LEGACY || local == ClientMode.PHOENIX
         val pending = prefs.getBoolean(ClientMode.PENDING_KEY, false)
         if (pending && validLocal) {
-            if (pushMode(service, local!!)) {
+            if (pushString(service, ClientMode.KEY, local!!)) {
                 prefs.edit().putBoolean(ClientMode.PENDING_KEY, false).commit()
             }
             return
         }
-        val remote = readRemoteMode(service)
-        if (remote != null) {
+        val remote = readRemoteString(ClientMode.KEY, service)
+        if (remote == ClientMode.LEGACY || remote == ClientMode.PHOENIX) {
             if (local != remote) {
                 prefs.edit().putString(ClientMode.KEY, remote).commit()
             }
         } else if (validLocal) {
-            pushMode(service, local!!)
+            pushString(service, ClientMode.KEY, local!!)
+        }
+    }
+
+    private fun syncPlugins(service: XposedService, prefs: android.content.SharedPreferences) {
+        val local = prefs.getString(ClientMode.PLUGINS_KEY, null)
+        val pending = prefs.getBoolean(ClientMode.PLUGINS_PENDING_KEY, false)
+        if (pending && local != null) {
+            if (pushString(service, ClientMode.PLUGINS_KEY, local)) {
+                prefs.edit().putBoolean(ClientMode.PLUGINS_PENDING_KEY, false).commit()
+            }
+            return
+        }
+        val remote = readRemoteString(ClientMode.PLUGINS_KEY, service)
+        if (remote != null) {
+            if (local != remote) {
+                prefs.edit().putString(ClientMode.PLUGINS_KEY, remote).commit()
+            }
+        } else if (local != null) {
+            pushString(service, ClientMode.PLUGINS_KEY, local)
         }
     }
 
@@ -71,6 +95,8 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
 
         private val listeners = CopyOnWriteArraySet<ServiceListener>()
 
+        fun isServiceBound(): Boolean = serviceRef != null
+
         fun addServiceListener(listener: ServiceListener) {
             listeners.add(listener)
         }
@@ -80,23 +106,34 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
         }
 
         fun readRemoteMode(service: XposedService? = serviceRef): String? {
-            val svc = service ?: return null
-            val mode = runCatching {
-                svc.getRemotePreferences(ClientMode.PREFS).getString(ClientMode.KEY, null)
-            }.getOrNull()
+            val mode = readRemoteString(ClientMode.KEY, service)
             return if (mode == ClientMode.LEGACY || mode == ClientMode.PHOENIX) mode else null
         }
 
+        fun readRemotePlugins(): String? = readRemoteString(ClientMode.PLUGINS_KEY, serviceRef)
+
         fun pushClientMode(mode: String): Boolean {
             val service = serviceRef ?: return false
-            return pushMode(service, mode)
+            return pushString(service, ClientMode.KEY, mode)
         }
 
-        private fun pushMode(service: XposedService, mode: String): Boolean =
+        fun pushPhoenixPlugins(json: String): Boolean {
+            val service = serviceRef ?: return false
+            return pushString(service, ClientMode.PLUGINS_KEY, json)
+        }
+
+        private fun readRemoteString(key: String, service: XposedService? = serviceRef): String? {
+            val svc = service ?: return null
+            return runCatching {
+                svc.getRemotePreferences(ClientMode.PREFS).getString(key, null)
+            }.getOrNull()
+        }
+
+        private fun pushString(service: XposedService, key: String, value: String): Boolean =
             runCatching {
                 service.getRemotePreferences(ClientMode.PREFS)
                     .edit()
-                    .putString(ClientMode.KEY, mode)
+                    .putString(key, value)
                     .commit()
             }.getOrDefault(false)
     }

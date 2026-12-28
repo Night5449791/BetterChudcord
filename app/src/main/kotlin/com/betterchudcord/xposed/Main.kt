@@ -7,6 +7,7 @@ import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
+import org.json.JSONObject
 import java.io.File
 import java.lang.reflect.Method
 import java.util.Collections
@@ -43,14 +44,20 @@ class Main : XposedModule() {
     @Volatile
     private var remoteClientPrefs: SharedPreferences? = null
 
-    private val clientModeListener =
+    private val remoteSettingsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == ClientMode.KEY) {
-                val ctx = appContext
-                if (ctx != null) {
-                    runCatching { applyClientMode(ctx) }
-                        .onFailure { log(Log.WARN, TAG, "apply updated client mode failed: $it") }
-                }
+            val ctx = appContext
+            if (ctx != null) {
+                runCatching {
+                    when (key) {
+                        null -> {
+                            applyClientMode(ctx)
+                            applyPhoenixPlugins(ctx)
+                        }
+                        ClientMode.KEY -> applyClientMode(ctx)
+                        ClientMode.PLUGINS_KEY -> applyPhoenixPlugins(ctx)
+                    }
+                }.onFailure { log(Log.WARN, TAG, "apply updated remote setting failed: $it") }
             }
         }
 
@@ -100,16 +107,16 @@ class Main : XposedModule() {
     }
 
     /**
-     * Watches the module's remote client_mode preference so changes from the launcher
-     * settings are applied to Discord's launch-client preference immediately.
+     * Watches the module's remote preferences so changes from the launcher app are
+     * applied to Discord's launch-client and Phoenix plugin settings immediately.
      */
     private fun observeClientMode() {
         runCatching {
             val prefs = getRemotePreferences(ClientMode.PREFS)
             remoteClientPrefs = prefs
-            prefs.registerOnSharedPreferenceChangeListener(clientModeListener)
-            log(Log.INFO, TAG, "watching remote ${ClientMode.KEY}")
-        }.onFailure { log(Log.WARN, TAG, "remote client mode watcher unavailable: $it") }
+            prefs.registerOnSharedPreferenceChangeListener(remoteSettingsListener)
+            log(Log.INFO, TAG, "watching remote ${ClientMode.KEY} and ${ClientMode.PLUGINS_KEY}")
+        }.onFailure { log(Log.WARN, TAG, "remote settings watcher unavailable: $it") }
     }
 
     /**
@@ -128,8 +135,10 @@ class Main : XposedModule() {
                         if (appContext == null) appContext = base.applicationContext ?: base
                         if (clientModeInitialized.compareAndSet(false, true)) {
                             val ctx = appContext ?: base
-                            runCatching { applyClientMode(ctx) }
-                                .onFailure { log(Log.WARN, TAG, "apply client mode failed: $it") }
+                            runCatching {
+                                applyClientMode(ctx)
+                                applyPhoenixPlugins(ctx)
+                            }.onFailure { log(Log.WARN, TAG, "apply initial settings failed: $it") }
                         }
                     }
                     return result
@@ -164,14 +173,63 @@ class Main : XposedModule() {
     }
 
     /**
-     * Extracts and loads the small native helper that patches Discord's Phoenix
-     * ClientAccessGate state in libapp.so. The helper polls for libapp.so, since
-     * Phoenix loads it lazily after this module is initialized.
+     * Merges the launcher-managed Phoenix plugin enable flags into Discord's
+     * `files/betterchudcord/equicord-settings.json`. The Rust plugin runtime watches
+     * this file and reloads plugins when it changes.
+     */
+    @Synchronized
+    private fun applyPhoenixPlugins(ctx: Context) {
+        val prefs = remoteClientPrefs ?: runCatching {
+            getRemotePreferences(ClientMode.PREFS).also { remoteClientPrefs = it }
+        }.getOrNull() ?: return
+        val raw = prefs.getString(ClientMode.PLUGINS_KEY, null) ?: return
+        val incoming = runCatching { JSONObject(raw) }.getOrNull() ?: return
+
+        val dir = File(ctx.filesDir, "betterchudcord")
+        if (!dir.exists() && !dir.mkdirs()) return
+        val file = File(dir, "equicord-settings.json")
+        val root = if (file.isFile) {
+            runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
+        } else {
+            JSONObject()
+        }
+        val plugins = root.optJSONObject("plugins") ?: JSONObject().also { root.put("plugins", it) }
+        var changed = !file.isFile
+        val names = incoming.keys()
+        while (names.hasNext()) {
+            val name = names.next()
+            val enabled = incoming.optBoolean(name, false)
+            val record = plugins.optJSONObject(name) ?: JSONObject().also {
+                plugins.put(name, it)
+                changed = true
+            }
+            if (!record.has("enabled") || record.optBoolean("enabled") != enabled) {
+                record.put("enabled", enabled)
+                changed = true
+            }
+        }
+        if (!changed) return
+
+        root.put("plugins", plugins)
+        val text = root.toString(2)
+        val tmp = File(dir, "equicord-settings.json.tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(file)) {
+            file.writeText(text)
+            tmp.delete()
+        }
+        log(Log.INFO, TAG, "applied Phoenix plugin settings: $raw")
+    }
+
+    /**
+     * Extracts and loads the Rust native runtime that embeds QuickJS (Equicord 2
+     * API compatibility and BetterChudcord API), watches for libapp.so, and patches
+     * the Phoenix access gate and native hooks.
      */
     private fun installPhoenixAccessBypass(dataDir: String, modulePath: String) {
         if (!nativeAccessBypassLoaded.compareAndSet(false, true)) return
         if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-            log(Log.INFO, TAG, "Phoenix access bypass skipped (arm64-v8a not present)")
+            log(Log.INFO, TAG, "Phoenix runtime skipped (arm64-v8a not present)")
             return
         }
         runCatching {
@@ -187,8 +245,9 @@ class Main : XposedModule() {
             }
             outFile.setReadable(true, false)
             System.load(outFile.absolutePath)
-            log(Log.INFO, TAG, "Phoenix access bypass native loaded")
-        }.onFailure { log(Log.WARN, TAG, "Phoenix access bypass native load failed: $it") }
+            val started = PhoenixRuntime.nativeInit(dataDir)
+            log(Log.INFO, TAG, "BetterChudcord native runtime loaded (init=$started)")
+        }.onFailure { log(Log.WARN, TAG, "BetterChudcord native runtime load failed: $it") }
     }
 
     private fun ensureBundleExtracted(): String {

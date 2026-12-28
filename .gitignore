@@ -10,3 +10,8 @@ local.properties
 # JS bundle deps/output
 bundle/node_modules/
 bundle/dist/
+
+# Rust
+phoenix/target/
+# Native build output
+app/src/main/jniLibs/
