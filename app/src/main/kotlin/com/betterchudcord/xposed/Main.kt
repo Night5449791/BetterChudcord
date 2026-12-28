@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.XModuleResources
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import java.io.File
+import java.util.zip.ZipFile
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.IXposedHookZygoteInit
 import de.robv.android.xposed.XC_MethodHook
@@ -34,6 +37,8 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private val hookedLoaderClasses: MutableSet<Class<*>> =
         Collections.newSetFromMap(ConcurrentHashMap<Class<*>, Boolean>())
+
+    private val nativeAccessBypassLoaded = AtomicBoolean(false)
 
     private companion object {
         const val TAG = "BetterChudcord"
@@ -66,6 +71,34 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
         NativeTweaks.install(lpparam.classLoader)
     }
 
+    /**
+     * Extracts and loads the small native helper that patches Discord's Phoenix
+     * ClientAccessGate selector in libapp.so. The helper polls for libapp.so,
+     * since Phoenix loads it lazily after this module is initialized.
+     */
+    private fun installPhoenixAccessBypass(ctx: Context, modulePath: String) {
+        if (!nativeAccessBypassLoaded.compareAndSet(false, true)) return
+        if (!Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+            XposedBridge.log("$TAG: Phoenix access bypass skipped (arm64-v8a not present)")
+            return
+        }
+        runCatching {
+            val entryName = "lib/arm64-v8a/libbetterchudcord.so"
+            val outDir = File(ctx.codeCacheDir, "betterchudcord-native")
+            outDir.mkdirs()
+            val outFile = File(outDir, "libbetterchudcord.so")
+            ZipFile(modulePath).use { zip ->
+                val entry = zip.getEntry(entryName) ?: error("missing $entryName in module APK")
+                zip.getInputStream(entry).use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            outFile.setReadable(true, false)
+            System.load(outFile.absolutePath)
+            XposedBridge.log("$TAG: Phoenix access bypass native loaded")
+        }.onFailure { XposedBridge.log("$TAG: Phoenix access bypass native load failed: $it") }
+    }
+
     private fun hookContext() {
         runCatching {
             val attach = ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
@@ -75,6 +108,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
                     val ctx = param.args.firstOrNull() as? Context ?: return
                     appContext = ctx.applicationContext ?: ctx
                     runCatching { NativeSettings.filesDir = ctx.filesDir }
+                    modulePath?.let { installPhoenixAccessBypass(ctx, it) }
                 }
             })
         }.onFailure { XposedBridge.log("$TAG: context hook failed: $it") }
