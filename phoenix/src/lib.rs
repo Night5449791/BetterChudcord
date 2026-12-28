@@ -38,6 +38,11 @@ pub extern "system" fn Java_com_betterchudcord_xposed_PhoenixRuntime_nativeInit<
         return 1;
     }
 
+    log::set_log_file(std::path::PathBuf::from(format!(
+        "{data_dir}/files/betterchudcord/phoenix-runtime.log"
+    )));
+    log::info(&format!("nativeInit dataDir={data_dir}"));
+
     let result = std::thread::Builder::new()
         .name("betterchudcord-phoenix".to_owned())
         .spawn(move || {
