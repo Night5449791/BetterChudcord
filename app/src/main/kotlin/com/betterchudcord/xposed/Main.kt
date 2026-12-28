@@ -1,8 +1,6 @@
 package com.betterchudcord.xposed
 
 import android.content.Context
-import android.content.ContextWrapper
-import android.net.Uri
 import android.os.Build
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
@@ -83,8 +81,8 @@ class Main : XposedModule() {
     }
 
     /**
-     * Reads the native launcher setting from [ClientModeProvider] and applies it to Discord's
-     * own launch-client preference before Discord decides whether to start ReactJS or Phoenix.
+     * Reads the native launcher setting from the module's remote preferences and applies it to
+     * Discord's own launch-client preference before Discord decides ReactJS or Phoenix.
      */
     private fun hookClientMode() {
         runCatching {
@@ -105,11 +103,11 @@ class Main : XposedModule() {
     }
 
     private fun applyClientMode(ctx: Context) {
-        val uri = Uri.parse("content://${ClientMode.AUTHORITY}")
-        val reply = runCatching {
-            ctx.contentResolver.call(uri, ClientMode.METHOD_GET, null, null)
+        val mode = runCatching {
+            getRemotePreferences(ClientMode.PREFS).getString(ClientMode.KEY, null)
+        }.onFailure {
+            log(Log.WARN, TAG, "read remote client mode failed: $it")
         }.getOrNull()
-        val mode = reply?.getString(ClientMode.KEY)
         if (mode != ClientMode.LEGACY && mode != ClientMode.PHOENIX) return
 
         val prefs = ctx.getSharedPreferences("discord_fat_client", Context.MODE_PRIVATE)
