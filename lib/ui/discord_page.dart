@@ -86,14 +86,6 @@ class DiscordPage extends StatelessWidget {
             ),
             (context.t('Hook 1'), context.t('state producer · libapp.so+0x3904894')),
             (context.t('Hook 2'), context.t('selector · libapp.so+0x3916308')),
-            (
-              context.t('Typing hook'),
-              context.t(
-                log.contains('silent typing patched')
-                    ? 'Patched · libapp.so+0x899C2C'
-                    : 'Inactive',
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 8),

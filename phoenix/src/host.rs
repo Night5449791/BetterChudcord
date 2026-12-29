@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use rquickjs::{Ctx, Function, Object};
 
-use crate::{hooks, log};
+use crate::log;
 
 static NEXT_REQUEST_ID: AtomicU32 = AtomicU32::new(1);
 
@@ -195,7 +195,6 @@ pub fn runtime_info_json() -> String {
         "jsEngine": "QuickJS",
         "equicordCompatibility": "equicord-2",
         "discordBuild": "361.5 (361205)",
-        "silentTyping": hooks::silent_typing_enabled(),
     })
     .to_string()
 }
@@ -291,16 +290,6 @@ pub fn native_object<'js>(
         })?,
     )?;
 
-    native.set(
-        "setSilentTyping",
-        Function::new(ctx.clone(), |enabled: bool| -> bool {
-            hooks::set_silent_typing(enabled)
-        })?,
-    )?;
-    native.set(
-        "isSilentTypingEnabled",
-        Function::new(ctx.clone(), || -> bool { hooks::silent_typing_enabled() })?,
-    )?;
     native.set(
         "runtimeInfo",
         Function::new(ctx.clone(), || -> String { runtime_info_json() })?,

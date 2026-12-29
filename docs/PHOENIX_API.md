@@ -25,8 +25,8 @@ bundles, and gives every plugin two JavaScript APIs:
 4. For each plugin, the runtime creates a QuickJS context and evaluates `host.js`, `prelude.js`,
    `betterchudcord.js`, then the plugin bundle. Enabled plugins get `bridge.start()` called.
 5. `files/betterchudcord/equicord-settings.json` stores `plugins.<Name>.<key>`. Changes to that
-   file reload all plugins within ~400 ms; disabling a plugin calls `stop()` and restores native
-   hooks. Adding, replacing or removing a file in `phoenix-plugins/` also triggers a reload
+   file reload all plugins within ~400 ms; disabling a plugin calls `stop()`. Adding, replacing or
+   removing a file in `phoenix-plugins/` also triggers a reload
    (the folder's mtime is watched, so the module writes a temp file and renames it).
 6. Runtime logs go to logcat (`BetterChudcordPhoenix`) and
    `files/betterchudcord/phoenix-runtime.log`. The module mirrors the log to the manager app (see
@@ -37,10 +37,10 @@ bundles, and gives every plugin two JavaScript APIs:
 Bundles are esbuild IIFEs (`target: es2023`) with a manifest header:
 
 ```js
-// @name SilentTyping
-// @description Hide that you are typing
-// @author Ven
-// @tags Chat, Privacy
+// @name ExamplePlugin
+// @description Example bundled plugin
+// @author You
+// @tags Demo
 // @enabled false
 "use strict";
 (() => { /* bundled plugin code calling equicord.definePlugin(...) */ })();
@@ -93,19 +93,19 @@ parsing the `// @name` header, which has no settings schema).
 {
   "plugins": [
     {
-      "file": "SilentTyping.js",
-      "name": "SilentTyping",
-      "description": "Hide that you are typing",
-      "authors": [{ "name": "Ven" }],
-      "tags": ["Chat", "Privacy"],
+      "file": "ExamplePlugin.js",
+      "name": "ExamplePlugin",
+      "description": "Example bundled plugin",
+      "authors": [{ "name": "You" }],
+      "tags": ["Demo"],
       "enabledByDefault": false,
       "settings": [
         {
-          "key": "enabledGlobally",
-          "label": "Enabled Globally",
-          "description": "Toggle functionality of your own typing indicator globally.",
-          "type": "boolean",
-          "default": true,
+          "key": "greeting",
+          "label": "Greeting",
+          "description": "Message to log on start.",
+          "type": "string",
+          "default": "hello",
           "options": null,
           "min": null,
           "max": null,
@@ -140,13 +140,8 @@ Available now:
   preserves `Map`, `Set`, `Date`, `RegExp`, `BigInt`, `undefined`, `-0`/non-finite numbers and
   binary values through JSON.
 - `equicord.log`, timers (`setTimeout` / `setInterval`), `PluginManager` metadata
-- `equicord.native.setSilentTyping(enabled)` → Rust typing hook
-  (`libapp.so+0x899C2C` on Discord 361.5 arm64)
 - Safe stubs for gateway/REST/UI/store APIs so plugins load without throwing. Those APIs are
   tracked in `TODO.md`.
-
-Example: `SilentTyping.js` is bundled from Equicord 2's `plugins/silentTyping/index.ts` without
-source changes.
 
 ## BetterChudcord API
 
@@ -159,8 +154,6 @@ betterchudcord.plugin                // { name, manifest }
 betterchudcord.log.info/warn/error/debug(...args)
 betterchudcord.storage.get(key, fallback) / set(key, value) / delete(key) / all()
 betterchudcord.settings.get(key, fallback) / set(key, value) / all()
-betterchudcord.native.setSilentTyping(enabled) // boolean
-betterchudcord.native.isSilentTypingEnabled()
 betterchudcord.native.runtimeInfo()            // parsed JSON object
 betterchudcord.definePlugin(definition)        // bridges to equicord.definePlugin
 betterchudcord.equicord                        // the compatibility global
@@ -237,7 +230,6 @@ Base path: `/data/data/com.discord/files/betterchudcord/`
 |---|---|---|
 | Phoenix `ClientAccessGate` producer | `libapp.so+0x3904894` | returns access state `2` (allowed) |
 | Phoenix `ClientAccessGate` selector | `libapp.so+0x3916308` | returns `2` |
-| Typing entry (`ops/typing.rs`) | `libapp.so+0x899C2C` | first instruction replaced with `ret` while silent typing is active |
 
 All writes verify the original instruction bytes first; a mismatching Discord build is left
 untouched and logged. Replacing these hard-coded offsets with runtime locators and version tables

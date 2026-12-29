@@ -1,5 +1,4 @@
 use std::ffi::CStr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::log;
@@ -8,7 +7,6 @@ use crate::log;
 // by the expected original bytes so an unsupported build is left untouched.
 const ACCESS_FN_OFFSET: usize = 0x3904894;
 const ACCESS_SELECTOR_OFFSET: usize = 0x3916308;
-const TYPING_OFFSET: usize = 0x899c2c;
 
 const ACCESS_FN_ORIG: [u8; 20] = [
     0xff, 0x03, 0x02, 0xd1, 0xfd, 0x7b, 0x04, 0xa9, 0xf7, 0x2b, 0x00, 0xf9, 0xf6, 0x57, 0x06,
@@ -20,12 +18,7 @@ const ACCESS_FN_PATCH: [u8; 20] = [
 ];
 const SELECTOR_ORIG: [u8; 8] = [0xff, 0x03, 0x01, 0xd1, 0xfd, 0x7b, 0x02, 0xa9];
 const SELECTOR_PATCH: [u8; 8] = [0x40, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6];
-// stp x29, x30, [sp, #-0x60]!  ->  ret
-const TYPING_ORIG: [u8; 4] = [0xfd, 0x7b, 0xba, 0xa9];
-const TYPING_PATCH: [u8; 4] = [0xc0, 0x03, 0x5f, 0xd6];
 
-static LIBAPP_BASE: AtomicUsize = AtomicUsize::new(0);
-static SILENT_TYPING: AtomicBool = AtomicBool::new(false);
 static PATCH_LOCK: Mutex<()> = Mutex::new(());
 
 #[repr(C)]
@@ -64,10 +57,6 @@ pub fn find_libapp_base() -> usize {
         dl_iterate_phdr(find_libapp_cb, (&mut base as *mut usize) as *mut libc::c_void);
     }
     base
-}
-
-pub fn init_libapp(base: usize) {
-    LIBAPP_BASE.store(base, Ordering::Release);
 }
 
 fn clear_cache(start: usize, end: usize) {
@@ -175,53 +164,4 @@ pub fn patch_gate(base: usize) -> bool {
         "ClientAccessGate selector",
     );
     producer == 1 && selector == 1
-}
-
-pub fn silent_typing_enabled() -> bool {
-    SILENT_TYPING.load(Ordering::Acquire)
-}
-
-pub fn set_silent_typing(enabled: bool) -> bool {
-    #[cfg(not(target_os = "android"))]
-    {
-        SILENT_TYPING.store(enabled, Ordering::Release);
-        log::info(&format!("host simulation: silent typing enabled={enabled}"));
-        return true;
-    }
-    #[cfg(target_os = "android")]
-    {
-    let _guard = PATCH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let base = LIBAPP_BASE.load(Ordering::Acquire);
-    if base == 0 {
-        log::warn("silent typing: libapp.so base unavailable");
-        return false;
-    }
-    let target = base + TYPING_OFFSET;
-    let (want, other, action) = if enabled {
-        (&TYPING_PATCH, &TYPING_ORIG, "patched")
-    } else {
-        (&TYPING_ORIG, &TYPING_PATCH, "restored")
-    };
-    unsafe {
-        let current = std::slice::from_raw_parts(target as *const u8, 4);
-        if current == want.as_slice() {
-            SILENT_TYPING.store(enabled, Ordering::Release);
-            return true;
-        }
-        if current != other.as_slice() {
-            log::error(&format!(
-                "silent typing bytes mismatch at libapp.so+0x{TYPING_OFFSET:x}; unsupported Discord build?"
-            ));
-            return false;
-        }
-    }
-    if !write_memory(target, want) {
-        return false;
-    }
-    SILENT_TYPING.store(enabled, Ordering::Release);
-    log::info(&format!(
-        "Phoenix silent typing {action} at libapp.so+0x{TYPING_OFFSET:x} (enabled={enabled})"
-    ));
-    true
-    }
 }

@@ -25,7 +25,7 @@ JSON 文件。
 | Android 宿主 | `android/app/src/main/kotlin/...` | LSPosed 入口（`Main.kt`）、管理器后端（`ManagerBridge.kt`）、Flutter 页面容器（`MainActivity.kt`） |
 | Phoenix 运行时 | `phoenix/` | Rust + QuickJS 运行时：绕过 Phoenix 门禁、加载插件、执行原生 Hook |
 | Phoenix JS 层 | `android/app/src/main/assets/phoenix/` | Equicord 2 兼容层（`prelude.js`、`polyfills.js`）、宿主适配（`host.js`）、BetterChudcord API（`betterchudcord.js`） |
-| 内置插件 | `android/app/src/main/assets/phoenix-plugins/` | `SilentTyping.js` 和 `index.json`（管理器用的元数据与设置结构） |
+| 内置插件 | `android/app/src/main/assets/phoenix-plugins/` | 目前没有内置插件；`index.json` 保存管理器用的元数据与设置结构 |
 | 旧版 bundle | `bundle/` | ReactJS 的 Hermes bundle 源码（esbuild + Hermes 编译器） |
 | 文档 | `docs/PHOENIX_API.md`、`TODO.md`、`AGENTS.md` | API 参考、待办清单、贡献者说明 |
 
@@ -44,8 +44,7 @@ JSON 文件。
 管理器底部有五个分类：
 
 - **主页**：一眼看到模块/Discord 版本、LSPosed 连接状态、运行时信息和快捷操作（打开 Discord、
-  打开 Discord 应用信息、刷新）。`主页 → 概览 → 状态` 可以看到 Phoenix 门禁绕过、输入 Hook
-  和插件是否已加载。
+  打开 Discord 应用信息、刷新）。`主页 → 概览 → 状态` 可以看到 Phoenix 门禁绕过和插件是否已加载。
 - **Discord**：切换 **ReactJS（旧版）** 和 **Phoenix（Rust）**，查看当前生效的原生 Hook，
   打开 Discord，以及查看 Discord 的包版本。
 - **插件**：浏览内置插件（支持搜索和标签筛选）、开关插件，点进详情页看 **概览**、**设置**
@@ -60,11 +59,11 @@ JSON 文件。
 ### Discord 内设置（Phoenix）
 
 Discord 以 **Phoenix** 模式运行时，打开你的头像 → **设置**。在前几项设置（Account / Content &
-Social / Data & Privacy）之后会多出一行 **BetterChudcord**，点开是一个原生弹窗。里面可以开关
-内置的 **Silent Typing** 插件及其 `enabledGlobally` 选项，还有 **No Track** 开关（实时控制
-Sentry、AppsFlyer 和崩溃上报 Hook 是否拦截）。这个弹窗和管理器读写的是同一批文件
-（`files/betterchudcord/equicord-settings.json` 和 `settings.json`），所以两边保持一致；
-目前只在 ReactJS 客户端可用的功能会标注为 Phoenix 暂不可用。
+Social / Data & Privacy）之后会多出一行 **BetterChudcord**，点开是一个原生弹窗，目前里面提供
+**No Track** 开关（实时控制 Sentry、AppsFlyer 和崩溃上报 Hook 是否拦截）；
+Phoenix 没有内置 **Silent Typing** 插件，也没有输入 Hook，静默输入仅旧版 ReactJS 客户端可用。
+这个弹窗和管理器读写的是同一批文件（`files/betterchudcord/equicord-settings.json` 和
+`settings.json`），所以两边保持一致；目前只在 ReactJS 客户端可用的功能会标注为 Phoenix 暂不可用。
 
 ### 管理器语言
 
@@ -80,7 +79,8 @@ Sentry、AppsFlyer 和崩溃上报 Hook 是否拦截）。这个弹窗和管理�
 
 ### 插件
 
-- **内置插件**打包在模块 APK 里（目前是 `SilentTyping`）。开关插件会写入
+- **内置插件**：目前模块 APK 里没有内置 Phoenix 插件——Phoenix 的 Silent Typing 插件与输入
+  Hook 已移除，静默输入仅旧版 ReactJS 客户端可用。插件开关和设置仍写入
   `equicord-settings.json`，Rust 运行时会在大约 400 ms 内自动重载。
 - **外部插件**是兼容 Equicord 2 的 `.js` bundle。可以从 URL 或 Android 文件选择器导入；管理器
   会保存文件并通过 LSPosed 远程文件同步，模块再把它复制到 Discord 的
@@ -103,7 +103,7 @@ Discord 数据目录（`/data/data/com.discord/files/betterchudcord/`）下：
 | 文件/目录 | 用途 |
 |---|---|
 | `equicord-settings.json` | Phoenix 插件开关和每个插件的设置 |
-| `phoenix-plugins/*.js` | 内置 + 外部 Phoenix 插件 |
+| `phoenix-plugins/*.js` | 外部 Phoenix 插件 |
 | `phoenix-plugin-data/` | 插件存储和 `equicord.dataStore` 文件 |
 | `phoenix-runtime.log` | Rust 运行时日志（也会镜像到管理器） |
 | `settings.json` | 旧版 ReactJS 设置 |
@@ -204,6 +204,7 @@ APK 输出在 `build/app/outputs/flutter-apk/app-release.apk`。
 
 - Phoenix 原生 Hook 目前固定针对 Discord **361.5 Alpha（361205）arm64** 的偏移。运行时定位和
   多版本表还在计划中，所以 Discord 更新后 Hook 可能会暂时失效，需要更新偏移。
+- Phoenix 没有内置 **Silent Typing** 插件，也没有原生输入 Hook；静默输入仅旧版 ReactJS 客户端可用。
 - Phoenix 里不少 Equicord gateway/REST/store/UI API 还是安全的 stub；插件能加载，但依赖实时
   Discord 数据或 UI 插槽的功能还没移植。
 - 旧版 ReactJS 功能依赖 Discord 内部模块，Discord 更新可能改动 R8 名称或 Metro 内部结构，需要

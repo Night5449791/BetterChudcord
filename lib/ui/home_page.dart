@@ -204,7 +204,6 @@ class HomePage extends StatelessWidget {
     final log = controller.runtimeLog;
     final gate = log.contains('ClientAccessGate bypass active') ||
         log.contains('patched Phoenix ClientAccessGate');
-    final silentTyping = log.contains('silent typing patched');
     final runtimeStarted = log.contains('Phoenix runtime starting');
     final loadedPlugins = RegExp(r'loaded plugin (\w+) \(enabled=(true|false)\)')
         .allMatches(log)
@@ -225,10 +224,6 @@ class HomePage extends StatelessWidget {
             (
               context.t('ClientAccessGate'),
               context.t(gate ? 'Bypass active' : 'Not observed'),
-            ),
-            (
-              context.t('Silent typing hook'),
-              context.t(silentTyping ? 'Patched' : 'Inactive'),
             ),
             (
               context.t('Loaded plugins'),

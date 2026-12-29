@@ -21,13 +21,10 @@ object NativeSettings {
     @Volatile
     private var cachedNoTrack = true
 
-    fun legacySettingsFile(): File? =
+    private fun legacySettingsFile(): File? =
         filesDir?.let { File(it, "betterchudcord/settings.json") }
 
-    fun equicordSettingsFile(): File? =
-        filesDir?.let { File(it, "betterchudcord/equicord-settings.json") }
-
-    fun readJson(file: File): JSONObject =
+    private fun readJson(file: File): JSONObject =
         if (file.isFile) {
             runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
         } else {
@@ -35,7 +32,7 @@ object NativeSettings {
         }
 
     @Synchronized
-    fun writeJsonAtomic(file: File, json: JSONObject): Boolean {
+    private fun writeJsonAtomic(file: File, json: JSONObject): Boolean {
         val parent = file.parentFile
         if (parent != null && !parent.exists()) parent.mkdirs()
         return runCatching {
@@ -64,26 +61,12 @@ object NativeSettings {
     }
 
     @Synchronized
-    fun updateEquicord(transform: (JSONObject) -> Unit): JSONObject? {
-        val file = equicordSettingsFile() ?: return null
-        val json = readJson(file)
-        val result = runCatching { transform(json) }
-        if (result.isFailure) return null
-        return if (writeJsonAtomic(file, json)) json else null
-    }
-
-    @Synchronized
     private fun refreshLegacy() {
         val now = SystemClock.elapsedRealtime()
         if (lastParseCheck != 0L && now - lastParseCheck < 500L) return
         lastParseCheck = now
 
-        val file = legacySettingsFile()
-        val json = if (file != null && file.isFile) {
-            runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
-        } else {
-            JSONObject()
-        }
+        val json = legacySettingsFile()?.let { readJson(it) } ?: JSONObject()
 
         cachedAnimationScale = runCatching {
             val value = json.optDouble("animationSpeed", 1.0)

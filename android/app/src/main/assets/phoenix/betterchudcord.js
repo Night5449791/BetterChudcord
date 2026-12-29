@@ -104,12 +104,6 @@
             },
         }),
         native: Object.freeze({
-            setSilentTyping(enabled) {
-                return Boolean(native.setSilentTyping(Boolean(enabled)));
-            },
-            isSilentTypingEnabled() {
-                return Boolean(native.isSilentTypingEnabled());
-            },
             runtimeInfo() {
                 try { return JSON.parse(native.runtimeInfo()); } catch (_) { return {}; }
             },

@@ -26,7 +26,7 @@ the legacy bundle was also tested on Discord **359.20 Stable**.
 | Android host | `android/app/src/main/kotlin/...` | LSPosed entry point (`Main.kt`), manager backend (`ManagerBridge.kt`), Flutter activity (`MainActivity.kt`) |
 | Phoenix runtime | `phoenix/` | Rust + QuickJS runtime that patches the Phoenix access gate, loads plugins, runs native hooks |
 | Phoenix JS layer | `android/app/src/main/assets/phoenix/` | Equicord 2 compatibility (`prelude.js`, `polyfills.js`), host adapter (`host.js`), BetterChudcord API (`betterchudcord.js`) |
-| Bundled plugins | `android/app/src/main/assets/phoenix-plugins/` | `SilentTyping.js` + `index.json` (metadata and settings schema for the manager) |
+| Bundled plugins | `android/app/src/main/assets/phoenix-plugins/` | None bundled at present; `index.json` holds metadata and settings schema for the manager |
 | Legacy bundle | `bundle/` | ReactJS Hermes bundle source (esbuild + Hermes compiler) |
 | Docs | `docs/PHOENIX_API.md`, `TODO.md`, `AGENTS.md` | API reference, roadmap, contributor notes |
 
@@ -48,7 +48,7 @@ The manager is organised into five categories at the bottom:
 
 - **Home** — a quick summary of module/Discord versions, LSPosed connection, runtime info and
   shortcuts (open Discord, open Discord's app info, refresh). `Home → Overview → Health` shows
-  whether the Phoenix gate bypass, typing hook and plugins loaded.
+  whether the Phoenix gate bypass and plugins loaded.
 - **Discord** — switch between **ReactJS (legacy)** and **Phoenix (Rust)**, check which native
   hooks are active, open Discord, and inspect Discord's package version.
 - **Plugins** — browse bundled plugins (search + tag filters), toggle them, and open a plugin to
@@ -66,11 +66,12 @@ The manager is organised into five categories at the bottom:
 
 When Discord runs in **Phoenix** mode, open your profile → **Settings**. A **BetterChudcord** row is
 inserted right after the first settings rows (Account / Content & Social / Data & Privacy) and
-opens a native dialog. It can toggle the bundled **Silent Typing** plugin and its
-`enabledGlobally` option, and the **No Track** switch (which gates Sentry, AppsFlyer and crash
-reporting hooks live). The dialog reads and writes the same files as the manager
-(`files/betterchudcord/equicord-settings.json` and `settings.json`), so the two stay in sync;
-features that exist only in the ReactJS client are listed as not yet available on Phoenix.
+opens a native dialog. It currently offers the **No Track** switch (which gates Sentry, AppsFlyer
+and crash reporting hooks live); Phoenix has no bundled **Silent Typing** plugin or native typing
+hook, so Silent Typing is available only in the legacy ReactJS client. The dialog reads and writes
+the same files as the manager (`files/betterchudcord/equicord-settings.json` and `settings.json`),
+so the two stay in sync; features that exist only in the ReactJS client are listed as not yet
+available on Phoenix.
 
 ### Manager language
 
@@ -87,8 +88,10 @@ through LSPosed remote preferences. Fully close Discord and reopen it to apply.
 
 ### Plugins
 
-- **Bundled plugins** live in the module APK (`SilentTyping` today). Turning a plugin on/off
-  writes to `equicord-settings.json`; the Rust runtime reloads plugins within about 400 ms.
+- **Bundled plugins**: none at present — the Phoenix `SilentTyping` plugin and typing hook were
+  removed (Silent Typing remains available in the legacy ReactJS client). Plugin enable flags and
+  settings still live in `equicord-settings.json`, and the Rust runtime reloads plugins within
+  about 400 ms.
 - **External plugins** are Equicord 2-compatible `.js` bundles. Import one from a URL or the
   Android file picker; the manager stores it, syncs it through LSPosed remote files, and the
   module copies it into Discord's `files/betterchudcord/phoenix-plugins/`. The runtime picks up
@@ -112,7 +115,7 @@ Inside Discord's data directory (`/data/data/com.discord/files/betterchudcord/`)
 | File / folder | Used by |
 |---|---|
 | `equicord-settings.json` | Phoenix plugin enable flags and per-plugin settings |
-| `phoenix-plugins/*.js` | Bundled + external Phoenix plugins |
+| `phoenix-plugins/*.js` | External Phoenix plugins |
 | `phoenix-plugin-data/` | Plugin storage and `equicord.dataStore` files |
 | `phoenix-runtime.log` | Rust runtime log (also mirrored into the manager) |
 | `settings.json` | Legacy ReactJS settings |
@@ -221,6 +224,8 @@ The legacy client keeps the old BetterChudcord bundle and settings page:
 - Phoenix native hooks target Discord **361.5 Alpha (361205) arm64** with pinned offsets.
   Locators and multi-version tables are still on the roadmap, so a Discord update may disable
   hooks until offsets are updated.
+- Phoenix has no bundled **Silent Typing** plugin and no native typing hook; Silent Typing is only
+  available in the legacy ReactJS client.
 - Many Equicord gateway/REST/store/UI APIs are still safe stubs in Phoenix; plugins load, but
   features that need live Discord data or UI slots are not ported yet.
 - Legacy ReactJS features depend on Discord's internal modules; Discord updates can change R8

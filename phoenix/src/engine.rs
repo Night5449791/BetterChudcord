@@ -7,7 +7,7 @@ use rquickjs::{CatchResultExt, Context, Function, Object, Persistent, Runtime};
 use serde_json::{json, Value};
 
 use crate::host::Shared;
-use crate::{hooks, host, log};
+use crate::{host, log};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_plugins.rs"));
 
@@ -64,10 +64,7 @@ pub fn run_sim(files_dir: &str) {
         engine.drain_jobs();
         std::thread::sleep(Duration::from_millis(10));
     }
-    log::info(&format!(
-        "sim finished, silent typing enabled={}",
-        hooks::silent_typing_enabled()
-    ));
+    log::info("sim finished");
 }
 
 pub fn run(files_dir: &str, _libapp_base: usize) {
@@ -130,7 +127,6 @@ impl Engine {
 
     fn load_all(&mut self) {
         self.loaded.clear();
-        hooks::set_silent_typing(false);
 
         let mut sources: Vec<Source> = Vec::new();
         for (file_name, code) in BUILTIN_PLUGINS {
@@ -328,7 +324,6 @@ impl Engine {
             }
         }
         self.loaded.clear();
-        hooks::set_silent_typing(false);
         match Self::new_runtime() {
             Ok(runtime) => {
                 self.runtime = runtime;

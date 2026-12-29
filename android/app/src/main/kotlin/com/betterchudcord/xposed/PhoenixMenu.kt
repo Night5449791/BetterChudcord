@@ -23,7 +23,6 @@ import android.widget.Switch
 import android.widget.TextView
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
-import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
@@ -43,7 +42,6 @@ object PhoenixMenu {
     private const val ROW_ID_PREFIX = "settings.row."
     private const val PREFERRED_ANCHOR = "settings.row.privacy"
     private const val ROW_TEXT = "BetterChudcord"
-    private const val SILENT_TYPING = "SilentTyping"
 
     private var moduleRef: XposedModule? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -345,24 +343,6 @@ object PhoenixMenu {
             container,
             activity,
             dp,
-            "Silent Typing",
-            "Hide your typing indicator (Equicord plugin, hot-reloads)",
-            readPluginEnabled(SILENT_TYPING),
-        ) { checked -> setPluginEnabled(SILENT_TYPING, checked) }
-
-        addSwitch(
-            container,
-            activity,
-            dp,
-            "Silent Typing: enabled globally",
-            "Plugin option: hide typing everywhere instead of using location lists",
-            readPluginSetting(SILENT_TYPING, "enabledGlobally", true),
-        ) { checked -> setPluginSetting(SILENT_TYPING, "enabledGlobally", checked) }
-
-        addSwitch(
-            container,
-            activity,
-            dp,
             "No Track",
             "Block Sentry, AppsFlyer and crash reporting",
             NativeSettings.noTrackEnabled(),
@@ -384,6 +364,7 @@ object PhoenixMenu {
             "Platform Spoof (iOS)",
             "Hide Typing Indicator",
             "Hide Friend Request Badge",
+            "Silent Typing",
         )
         for (label in pending) addUnavailableRow(container, activity, dp, label)
 
@@ -469,38 +450,5 @@ object PhoenixMenu {
             textSize = 12f
         })
         parent.addView(row)
-    }
-
-    private fun readPluginEnabled(name: String): Boolean {
-        val file = NativeSettings.equicordSettingsFile() ?: return false
-        return NativeSettings.readJson(file)
-            .optJSONObject("plugins")?.optJSONObject(name)?.optBoolean("enabled", false) ?: false
-    }
-
-    private fun readPluginSetting(name: String, key: String, fallback: Boolean): Boolean {
-        val file = NativeSettings.equicordSettingsFile() ?: return fallback
-        val record = NativeSettings.readJson(file)
-            .optJSONObject("plugins")?.optJSONObject(name) ?: return fallback
-        return if (record.has(key)) record.optBoolean(key, fallback) else fallback
-    }
-
-    private fun setPluginEnabled(name: String, enabled: Boolean) {
-        val updated = NativeSettings.updateEquicord { root ->
-            val plugins = root.optJSONObject("plugins") ?: JSONObject().also { root.put("plugins", it) }
-            val record = plugins.optJSONObject(name) ?: JSONObject().also { plugins.put(name, it) }
-            record.put("enabled", enabled)
-        }
-        log(if (updated == null) "failed to update $name enabled=$enabled"
-            else "menu set $name enabled=$enabled")
-    }
-
-    private fun setPluginSetting(name: String, key: String, value: Boolean) {
-        val updated = NativeSettings.updateEquicord { root ->
-            val plugins = root.optJSONObject("plugins") ?: JSONObject().also { root.put("plugins", it) }
-            val record = plugins.optJSONObject(name) ?: JSONObject().also { plugins.put(name, it) }
-            record.put(key, value)
-        }
-        log(if (updated == null) "failed to update $name.$key=$value"
-            else "menu set $name.$key=$value")
     }
 }

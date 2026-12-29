@@ -58,7 +58,6 @@ pub extern "system" fn Java_com_betterchudcord_xposed_PhoenixRuntime_nativeInit<
                 log::info("libapp.so not found within 30s; Phoenix runtime idle");
                 return;
             }
-            hooks::init_libapp(base);
             if hooks::patch_gate(base) {
                 log::info("Phoenix ClientAccessGate bypass active");
             } else {

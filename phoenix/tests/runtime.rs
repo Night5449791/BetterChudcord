@@ -9,7 +9,7 @@ fn js_plugin_runs_and_persists_storage_and_settings() {
     fs::create_dir_all(&plugins).unwrap();
     fs::write(
         betterchudcord.join("equicord-settings.json"),
-        r#"{"plugins":{"SilentTyping":{"enabled":true},"TestPlugin":{"enabled":true}}}"#,
+        r#"{"plugins":{"TestPlugin":{"enabled":true}}}"#,
     )
     .unwrap();
 
@@ -27,7 +27,6 @@ equicord.definePlugin({
   authors: [{ name: "tester" }],
   start() {
     equicord.storage.set("started", true);
-    betterchudcord.native.setSilentTyping(true);
   },
 });
 "#;

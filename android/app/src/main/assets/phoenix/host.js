@@ -178,15 +178,10 @@
             return String(native.requestId());
         },
         natives() {
-            return ["setSilentTyping"];
+            return [];
         },
         callNative(name, argsJson) {
             try {
-                const args = JSON.parse(argsJson || "[]");
-                if (name === "setSilentTyping") {
-                    const ok = Boolean(native.setSilentTyping(Boolean(args[0])));
-                    return JSON.stringify({ value: ok });
-                }
                 return JSON.stringify({ error: "native function not available: " + name });
             } catch (error) {
                 return JSON.stringify({ error: String(error) });

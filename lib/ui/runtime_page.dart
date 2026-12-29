@@ -35,7 +35,6 @@ class RuntimePage extends StatelessWidget {
           .where((line) =>
               line.toLowerCase().contains('patched') ||
               line.toLowerCase().contains('clientaccessgate') ||
-              line.toLowerCase().contains('silent typing') ||
               line.toLowerCase().contains('hook'))
           .toList();
       return ManagerPageScroll(

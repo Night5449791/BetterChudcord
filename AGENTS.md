@@ -10,8 +10,9 @@ BetterChudcord is an LSPosed module for the official Discord Android app (`com.d
 It has **two clients** you can switch between in the manager app:
 
 - **Phoenix (recommended)** — Discord's native Rust client plus our Rust plugin runtime
-  (`phoenix/`, QuickJS via `rquickjs`). It patches the Phoenix access gate, loads Equicord 2
-  plugin bundles, and runs native hooks such as silent typing.
+  (`phoenix/`, QuickJS via `rquickjs`). It patches the Phoenix access gate and loads Equicord 2
+  plugin bundles; there is no built-in Silent Typing plugin or typing hook (Silent Typing remains
+  available in the legacy ReactJS client).
 - **ReactJS (legacy)** — Discord's classic React Native client with our Hermes bundle
   injected before Discord's own bundle (`bundle/` → `android/app/src/main/assets/betterchudcord.bundle`).
 
@@ -31,7 +32,7 @@ The manager is a Flutter app using `prism_ui` (`lib/`), backed by Kotlin/LSPosed
 | `android/app/src/main/kotlin/.../MainActivity.kt` | Flutter host + MethodChannel handlers + file picker |
 | `phoenix/` | Rust Phoenix runtime: `engine.rs`, `host.rs`, `hooks.rs`, `lib.rs`, vendored `rquickjs-sys` |
 | `android/app/src/main/assets/phoenix/` | `prelude.js` / `polyfills.js` (Equicord 2), `host.js`, `betterchudcord.js` |
-| `android/app/src/main/assets/phoenix-plugins/` | Bundled plugins (`SilentTyping.js`) and manager metadata (`index.json`) |
+| `android/app/src/main/assets/phoenix-plugins/` | No bundled plugins at present; manager metadata (`index.json`) |
 | `bundle/` | Legacy ReactJS bundle source (esbuild + Hermes compiler) |
 | `keystore/***REMOVED***.jks` | Fixed self-use signing key (alias/password `***REMOVED***`) |
 
