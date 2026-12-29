@@ -278,7 +278,7 @@ object PhoenixMenu {
         runCatching {
             row.setPadding(labelInset.coerceAtLeast(anchor.paddingLeft), 0, anchor.paddingRight, 0)
             val anchorHeight = anchor.height
-            val fallbackHeight = anchor.minimumHeight.coerceAtLeast(anchor.minHeight)
+            val fallbackHeight = anchor.minimumHeight
             if (anchorHeight > 0) row.minimumHeight = anchorHeight
             else if (fallbackHeight > 0) row.minimumHeight = fallbackHeight
             val background = anchor.background?.constantState?.newDrawable(context.resources)?.mutate()
@@ -328,7 +328,7 @@ object PhoenixMenu {
 
     private fun showDialog(activity: Activity) {
         val density = activity.resources.displayMetrics.density
-        fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+        val dp: (Int) -> Int = { value -> (value * density + 0.5f).toInt() }
 
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
