@@ -23,6 +23,7 @@ import android.widget.Switch
 import android.widget.TextView
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
@@ -346,14 +347,7 @@ object PhoenixMenu {
             "No Track",
             "Block Sentry, AppsFlyer and crash reporting",
             NativeSettings.noTrackEnabled(),
-        ) { checked ->
-            val updated = NativeSettings.updateLegacy("noTrack", checked)
-            if (updated == null) {
-                log("failed to write noTrack to settings.json")
-            } else {
-                log("menu set noTrack=$checked")
-            }
-        }
+        ) { checked -> setNoTrack(checked) }
 
         container.addView(sectionHeader(activity, dp, "Legacy ReactJS features (not yet on Phoenix)"))
         val pending = listOf(
@@ -381,6 +375,27 @@ object PhoenixMenu {
             .setView(scroll)
             .setPositiveButton("Close", null)
             .show()
+    }
+
+    private fun setNoTrack(checked: Boolean) {
+        val updated = NativeSettings.updateLegacy("noTrack", checked)
+        if (updated == null) {
+            log("failed to write noTrack to settings.json")
+            return
+        }
+        log("menu set noTrack=$checked")
+        runCatching {
+            val prefs = moduleRef?.getRemotePreferences(ClientMode.PREFS) ?: return
+            val raw = prefs.getString(ClientMode.LEGACY_SETTINGS_KEY, null)
+            val remote = if (raw != null) {
+                runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+            } else {
+                JSONObject()
+            }
+            remote.put("noTrack", checked)
+            prefs.edit().putString(ClientMode.LEGACY_SETTINGS_KEY, remote.toString()).commit()
+            log("menu synced remote legacy_settings noTrack=$checked")
+        }.onFailure { log("menu remote noTrack sync failed: $it") }
     }
 
     private fun sectionHeader(context: Context, dp: (Int) -> Int, title: String): TextView =
