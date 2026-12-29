@@ -21,6 +21,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -47,6 +48,7 @@ object PhoenixMenu {
     private val attachCount = AtomicInteger()
     private val addCount = AtomicInteger()
     private val scanCount = AtomicInteger()
+    private val dumpedClasses = ConcurrentHashMap<String, AtomicInteger>()
 
     @Volatile
     private var reactTestIdKey = 0
@@ -80,6 +82,30 @@ object PhoenixMenu {
             .onFailure { Log.i(TAG, message) }
     }
 
+
+    private fun debugFields(view: View) {
+        val counter = dumpedClasses.getOrPut(view.javaClass.name) { AtomicInteger() }
+        if (counter.getAndIncrement() >= 2) return
+        val key = reactTestIdKey(view)
+        val resolved = runCatching { view.resources.getIdentifier("react_test_id", "id", "com.discord") }.getOrDefault(-1)
+        log("debugFields ${view.javaClass.name} key=$key resolved=$resolved tag=${view.tag} cd=${view.contentDescription} a11y=${view.accessibilityDelegate?.javaClass?.name}")
+        var cls: Class<*>? = view.javaClass
+        while (cls != null && cls.name.startsWith("com.discord")) {
+            for (field in cls.declaredFields) {
+                runCatching {
+                    field.isAccessible = true
+                    val value = field.get(view)
+                    if (value is String || value is CharSequence || value is Number || value is Boolean) {
+                        log("  field ${cls.name}.${field.name}=$value")
+                    } else if (value != null) {
+                        log("  field ${cls.name}.${field.name}:${value.javaClass.name}")
+                    }
+                }
+            }
+            cls = cls.superclass
+        }
+    }
+
     private fun hookActivityResume(module: XposedModule) {
         runCatching {
             val onResume = Activity::class.java.getDeclaredMethod("onResume")
@@ -108,6 +134,7 @@ object PhoenixMenu {
                         val id = testId(view)
                         if (n <= 5 || n % 200 == 0) log("attach#$n ${view.javaClass.name} id=$id")
                         if (id != null) log("attach id=$id class=${view.javaClass.name}")
+                        if (view.javaClass.name.startsWith("com.discord.nativeapp.leyline")) debugFields(view)
                         if (isSettingsView(view)) scheduleScan(view.rootView)
                     }
                     return result
