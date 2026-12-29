@@ -21,6 +21,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Adds a "BetterChudcord" row to Discord Phoenix's in-app settings screen and opens a
@@ -43,6 +44,9 @@ object PhoenixMenu {
 
     private var moduleRef: XposedModule? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val attachCount = AtomicInteger()
+    private val addCount = AtomicInteger()
+    private val scanCount = AtomicInteger()
 
     @Volatile
     private var reactTestIdKey = 0
@@ -100,6 +104,10 @@ object PhoenixMenu {
                     val result = chain.proceed()
                     runCatching {
                         val view = chain.getThisObject() as? View ?: return result
+                        val n = attachCount.incrementAndGet()
+                        val id = testId(view)
+                        if (n <= 5 || n % 200 == 0) log("attach#$n ${view.javaClass.name} id=$id")
+                        if (id != null) log("attach id=$id class=${view.javaClass.name}")
                         if (isSettingsView(view)) scheduleScan(view.rootView)
                     }
                     return result
@@ -123,6 +131,11 @@ object PhoenixMenu {
                     runCatching {
                         val parent = chain.getThisObject() as? ViewGroup ?: return result
                         val child = chain.getArg(0) as? View ?: return result
+                        val n = addCount.incrementAndGet()
+                        val cid = testId(child)
+                        val pid = testId(parent)
+                        if (n <= 5 || n % 200 == 0) log("add#$n parent=${parent.javaClass.name} child=${child.javaClass.name} cid=$cid pid=$pid")
+                        if (cid != null || pid != null) log("add cid=$cid pid=$pid parent=${parent.javaClass.name} child=${child.javaClass.name}")
                         if (isSettingsView(child) || isSettingsView(parent)) {
                             scheduleScan(parent.rootView ?: parent)
                         }
@@ -173,6 +186,7 @@ object PhoenixMenu {
     }
 
     private fun scanNow(root: View) {
+        val sc = scanCount.incrementAndGet()
         val rows = ArrayList<View>()
         var existing = false
         val stack = ArrayDeque<View>()
@@ -189,6 +203,7 @@ object PhoenixMenu {
                 for (i in view.childCount - 1 downTo 0) stack.add(view.getChildAt(i))
             }
         }
+        if (sc <= 5 || rows.isNotEmpty()) log("scan#$sc rows=${rows.size} existing=$existing root=${root.javaClass.name}")
         if (existing || rows.isEmpty()) return
 
         val context = root.context
