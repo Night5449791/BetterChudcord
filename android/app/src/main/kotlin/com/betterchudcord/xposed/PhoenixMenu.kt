@@ -2,6 +2,11 @@ package com.betterchudcord.xposed
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.view.accessibility.AccessibilityNodeInfo
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Handler
@@ -49,6 +54,7 @@ object PhoenixMenu {
     private val addCount = AtomicInteger()
     private val scanCount = AtomicInteger()
     private val dumpedClasses = ConcurrentHashMap<String, AtomicInteger>()
+    private val debugReceiverRegistered = AtomicInteger()
 
     @Volatile
     private var reactTestIdKey = 0
@@ -114,12 +120,56 @@ object PhoenixMenu {
                     val result = chain.proceed()
                     runCatching {
                         val activity = chain.getThisObject() as? Activity
-                        if (activity != null) currentActivity = WeakReference(activity)
+                        if (activity != null) {
+                            currentActivity = WeakReference(activity)
+                            log("activity resumed: ${activity.javaClass.name}")
+                            if (debugReceiverRegistered.compareAndSet(0, 1)) {
+                                val receiver = object : BroadcastReceiver() {
+                                    override fun onReceive(context: Context?, intent: Intent?) {
+                                        runCatching { debugDumpTree() }.onFailure { log("debugDumpTree failed: $it") }
+                                    }
+                                }
+                                val filter = IntentFilter("com.betterchudcord.DEBUG_TREE")
+                                if (Build.VERSION.SDK_INT >= 33) {
+                                    activity.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                                } else {
+                                    activity.registerReceiver(receiver, filter)
+                                }
+                                log("debug receiver registered")
+                            }
+                        }
                     }
                     return result
                 }
             })
         }.onFailure { log("activity resume hook unavailable: $it") }
+    }
+
+
+    private fun debugDumpTree() {
+        val root = currentActivity?.get()?.window?.decorView ?: run {
+            log("debugDumpTree: no activity")
+            return
+        }
+        log("debugDumpTree start root=${root.javaClass.name}")
+        val queue = ArrayDeque<View>()
+        queue.add(root)
+        var count = 0
+        while (queue.isNotEmpty() && count < 1500) {
+            val view = queue.removeFirst()
+            count++
+            val info = runCatching { view.createAccessibilityNodeInfo() }.getOrNull()
+            val rid = info?.viewIdResourceName
+            val txt = info?.text?.toString()
+            val desc = info?.contentDescription?.toString()
+            if (!rid.isNullOrEmpty() || !txt.isNullOrEmpty() || !desc.isNullOrEmpty()) {
+                log("node ${view.javaClass.name} rid=$rid text=$txt desc=$desc bounds=${view.left},${view.top},${view.right},${view.bottom} tag=${view.tag}")
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) queue.add(view.getChildAt(i))
+            }
+        }
+        log("debugDumpTree end nodes=$count")
     }
 
     private fun hookViewAttachment(module: XposedModule) {
