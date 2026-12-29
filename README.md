@@ -69,8 +69,8 @@ inserted right after the first settings rows (Account / Content & Social / Data 
 opens a native dialog. It currently offers the **No Track** switch (which gates Sentry, AppsFlyer
 and crash reporting hooks live); Phoenix has no bundled **Silent Typing** plugin or native typing
 hook, so Silent Typing is available only in the legacy ReactJS client. The dialog reads and writes
-the same files as the manager (`files/betterchudcord/equicord-settings.json` and `settings.json`),
-so the two stay in sync; features that exist only in the ReactJS client are listed as not yet
+the same file as the manager (`settings.json`) and syncs No Track back to the manager's
+remote preferences, so the two stay in sync; features that exist only in the ReactJS client are listed as not yet
 available on Phoenix.
 
 ### Manager language
