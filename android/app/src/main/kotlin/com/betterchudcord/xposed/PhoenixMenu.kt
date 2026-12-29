@@ -374,6 +374,7 @@ object PhoenixMenu {
 
         val fakeNitroRow = buildRow(
             activity,
+            "Fake Nitro",
             dp(56f),
             summary = "Bypass Nitro emoji capability checks (more options in Manager)",
             checked = NativeSettings.legacyPluginEnabled("fakeNitro"),
