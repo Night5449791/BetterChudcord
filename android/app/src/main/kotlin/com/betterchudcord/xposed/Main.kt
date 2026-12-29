@@ -113,7 +113,7 @@ class Main : XposedModule() {
         installPhoenixAccessBypass(dataDir, path)
         hookScriptLoader(param.classLoader)
         NativeTweaks.install(this, param.classLoader)
-        PhoenixMenu.install(this, param.classLoader)
+        PhoenixMenu.install(this)
     }
 
     /**
