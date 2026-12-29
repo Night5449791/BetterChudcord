@@ -111,8 +111,9 @@ that is how this project is normally shipped.
   Discord. Keep Phoenix settings (`equicord-settings.json`) and legacy ReactJS settings
   (`settings.json`) separate. The in-Discord Phoenix menu (`PhoenixMenu.kt`, injected into
   `settings-phone` only when `discord_fat_client`'s `launch_client` is `phoenix`) writes those
-  same two files directly; the No Track toggle also writes `noTrack` back to the remote
-  `legacy_settings` preference so a Discord restart does not overwrite it.
+  same two files directly. `Main.kt` caches the last applied remote `legacy_settings` in
+  `betterchudcord_sync` and only merges it when the manager changes it, so in-app No Track edits
+  survive Discord restarts (LSPosed remote preferences are read-only from the Discord process).
 - **Reload timing:** the Rust runtime reloads when `equicord-settings.json` changes, or when the
   `phoenix-plugins/` directory's mtime changes (polled every ~400 ms). When replacing a plugin
   file, write a temp file and rename it so the directory mtime changes; overwriting in place may

@@ -307,11 +307,16 @@ class Main : XposedModule() {
             getRemotePreferences(ClientMode.PREFS).also { remoteClientPrefs = it }
         }.getOrNull() ?: return
         val raw = prefs.getString(ClientMode.LEGACY_SETTINGS_KEY, null) ?: return
+        val sync = ctx.getSharedPreferences("betterchudcord_sync", Context.MODE_PRIVATE)
+        // Only merge when the manager actually changed the remote JSON. Non-manager edits
+        // to Discord's settings.json (e.g. the in-app Phoenix menu) then survive restarts.
+        if (sync.getString(ClientMode.LEGACY_SETTINGS_KEY, null) == raw) return
         val incoming = runCatching { JSONObject(raw) }.getOrNull() ?: return
         val file = legacySettingsFile(ctx)
         val root = readJsonFile(file)
         mergeJson(root, incoming)
         writeJsonAtomic(file, root)
+        sync.edit().putString(ClientMode.LEGACY_SETTINGS_KEY, raw).commit()
         log(Log.INFO, TAG, "applied legacy BetterChudcord settings")
     }
 
