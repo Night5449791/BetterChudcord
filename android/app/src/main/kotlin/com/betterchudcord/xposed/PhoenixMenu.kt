@@ -330,11 +330,12 @@ object PhoenixMenu {
             )
         }
 
+        val statusBar = dp(32f)
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(COLOR_BG)
-            setPadding(dp(12f), dp(12f), dp(16f), dp(12f))
+            setPadding(dp(12f), dp(12f) + statusBar, dp(16f), dp(12f))
         }
         val back = TextView(activity).apply {
             text = "‹"
@@ -351,7 +352,7 @@ object PhoenixMenu {
         })
         page.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(56f),
+            dp(56f) + statusBar,
         ))
         page.addView(divider(activity))
 
