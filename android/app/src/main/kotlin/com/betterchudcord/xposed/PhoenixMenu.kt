@@ -36,7 +36,6 @@ object PhoenixMenu {
     private const val SETTINGS_ROOT_ID = "settings-phone"
     private const val ROW_ID_PREFIX = "settings.row."
     private const val PREFERRED_ANCHOR = "settings.row.privacy"
-    private const val SETTINGS_LIST_CLASS = "com.discord.nativeapp.leyline.hc\$a"
     private const val ROW_TEXT = "BetterChudcord"
 
     private const val COLOR_BG = 0xFF1E1F22.toInt()
@@ -185,7 +184,7 @@ object PhoenixMenu {
         var rowWrapper: View? = null
         while (current != null) {
             val parent = current.parent as? ViewGroup ?: break
-            if (parent.javaClass.name == SETTINGS_LIST_CLASS || parent is LinearLayout) {
+            if (parent is LinearLayout) {
                 container = parent
                 rowWrapper = current
                 break
