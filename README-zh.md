@@ -59,7 +59,7 @@ JSON 文件。
 ### Discord 内设置（Phoenix）
 
 Discord 以 **Phoenix** 模式运行时，打开你的头像 → **设置**。在前几项设置（Account / Content &
-Social / Data & Privacy）之后会多出一行 **BetterChudcord**，点开是一个原生弹窗，目前里面提供
+Social / Data & Privacy）之后会多出一行 **BetterChudcord**，点开是 Discord 风格的原生应用内设置页，目前里面提供
 **No Track** 开关（实时控制 Sentry、AppsFlyer 和崩溃上报 Hook 是否拦截）；
 Phoenix 没有内置 **Silent Typing** 插件，也没有输入 Hook，静默输入仅旧版 ReactJS 客户端可用。
 这个弹窗和管理器读写同一份 `settings.json`，No Track 改动在重启 Discord 后仍会保留；

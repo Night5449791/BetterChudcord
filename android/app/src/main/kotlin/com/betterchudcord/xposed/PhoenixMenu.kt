@@ -1,7 +1,6 @@
 package com.betterchudcord.xposed
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color
@@ -14,7 +13,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -24,15 +22,14 @@ import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 
 /**
- * Adds a "BetterChudcord" native row to Discord Phoenix's in-app Settings screen and opens a
- * native settings dialog when it is tapped.
+ * Adds a native "BetterChudcord" entry to Discord Phoenix's in-app Settings screen and opens
+ * a native in-app BetterChudcord settings page (not an Android AlertDialog) when tapped.
  *
- * Phoenix ("leyline") renders its UI with custom Android views whose accessibility node ids
- * carry test tags such as `settings-phone` and `settings.row.privacy`. Those ids are not stored
- * as View tags, so we query `View.createAccessibilityNodeInfo()`, locate the privacy row, walk
- * up to its containing vertical list (`hc$a`), and insert our own Android Button as a real
- * sibling of that row. It therefore scrolls and lays out with the settings list instead of
- * floating above it.
+ * Phoenix ("leyline") renders its settings with custom Android views whose accessibility node
+ * ids carry test tags such as `settings-phone` and `settings.row.privacy`. Those ids are not
+ * stored as View tags, so we query `View.createAccessibilityNodeInfo()`, locate the privacy
+ * row, and insert a Discord-styled row into the settings list. Tapping it swaps the settings
+ * screen content for our BetterChudcord settings page; Back restores the original content.
  */
 object PhoenixMenu {
     private const val TAG = "BetterChudcord"
@@ -42,6 +39,13 @@ object PhoenixMenu {
     private const val SETTINGS_LIST_CLASS = "com.discord.nativeapp.leyline.hc\$a"
     private const val ROW_TEXT = "BetterChudcord"
 
+    private const val COLOR_BG = 0xFF1E1F22.toInt()
+    private const val COLOR_ROW = 0xFF2B2D31.toInt()
+    private const val COLOR_TEXT = 0xFFF2F3F5.toInt()
+    private const val COLOR_MUTED = 0xFF949BA4.toInt()
+    private const val COLOR_DIVIDER = 0xFF3F4147.toInt()
+    private const val COLOR_BRAND = 0xFF5865F2.toInt()
+
     private var moduleRef: XposedModule? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -50,6 +54,9 @@ object PhoenixMenu {
 
     private var pendingRoot: WeakReference<View>? = null
     private var rowRef: WeakReference<View>? = null
+    private var settingsRootRef: WeakReference<ViewGroup>? = null
+    private var pageRef: WeakReference<View>? = null
+    private var hiddenChildren: List<Pair<View, Int>> = emptyList()
 
     private val pendingScan = Runnable {
         val root = pendingRoot?.get()?.takeIf { it.isAttachedToWindow }
@@ -134,7 +141,7 @@ object PhoenixMenu {
 
     private fun scheduleScan(root: View?) {
         if (root == null) return
-        if (rowRef?.get()?.isAttachedToWindow == true) return
+        if (rowRef?.get()?.isAttachedToWindow == true || pageRef?.get()?.isAttachedToWindow == true) return
         pendingRoot = WeakReference(root)
         mainHandler.removeCallbacks(pendingScan)
         mainHandler.postDelayed(pendingScan, 300L)
@@ -153,13 +160,13 @@ object PhoenixMenu {
 
         val stack = ArrayDeque<View>()
         stack.add(root)
-        var settingsRootSeen = false
+        var settingsRoot: ViewGroup? = null
         val rows = ArrayList<View>()
         var preferred: View? = null
         while (stack.isNotEmpty()) {
             val view = stack.removeLast()
             val id = accessibilityId(view)
-            if (id == SETTINGS_ROOT_ID) settingsRootSeen = true
+            if (id == SETTINGS_ROOT_ID) settingsRoot = view as? ViewGroup
             if (id == PREFERRED_ANCHOR) preferred = view
             else if (id != null && id.startsWith(ROW_ID_PREFIX)) rows.add(view)
             if (view is ViewGroup) {
@@ -167,11 +174,12 @@ object PhoenixMenu {
             }
         }
         val anchor = preferred ?: rows.firstOrNull()
-        if (!settingsRootSeen || anchor == null) return
-        installRow(anchor)
+        if (settingsRoot == null || anchor == null) return
+        settingsRootRef = WeakReference(settingsRoot)
+        installRow(anchor, settingsRoot)
     }
 
-    private fun installRow(anchor: View) {
+    private fun installRow(anchor: View, settingsRoot: ViewGroup) {
         var current: View? = anchor
         var container: ViewGroup? = null
         var rowWrapper: View? = null
@@ -197,15 +205,15 @@ object PhoenixMenu {
 
         val lp = rowWrapper.layoutParams
         val params = cloneLayoutParams(lp, rowWrapper.width, rowWrapper.height)
-        val row = buildRow(rowWrapper.context, rowWrapper.width, rowWrapper.height)
+        val row = buildRow(rowWrapper.context, ROW_TEXT, rowWrapper.height, anchor.background)
         row.setOnClickListener {
-            runCatching { showDialog(activity) }
-                .onFailure { log("failed to show BetterChudcord menu: $it") }
+            runCatching { openSettingsPage(activity, settingsRoot) }
+                .onFailure { log("failed to show BetterChudcord settings page: $it") }
         }
         val index = (container.indexOfChild(rowWrapper) + 1).coerceAtMost(container.childCount)
         container.addView(row, index, params)
         rowRef = WeakReference(row)
-        log("injected native BetterChudcord row into ${container.javaClass.name} at $index (lp=${lp?.javaClass?.name})")
+        log("injected native BetterChudcord settings row into ${container.javaClass.name} at $index")
     }
 
     private fun cloneLayoutParams(source: ViewGroup.LayoutParams?, width: Int, height: Int): ViewGroup.LayoutParams {
@@ -227,25 +235,205 @@ object PhoenixMenu {
         return ViewGroup.LayoutParams(width, height)
     }
 
-    private fun buildRow(context: Context, width: Int, height: Int): Button {
-        val density = context.resources.displayMetrics.density
-        val row = Button(context)
-        row.text = ROW_TEXT
-        row.isAllCaps = false
-        row.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        row.setTextColor(Color.rgb(242, 243, 245))
-        val inset = (density * 44f).toInt().coerceAtMost((width * 0.25f).toInt())
-        row.setPadding(inset, 0, (density * 16f).toInt(), 0)
-        row.background = GradientDrawable().apply {
-            setColor(Color.rgb(43, 45, 49))
-            cornerRadius = density * 6f
+    private fun dp(context: Context, value: Float): Int =
+        (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    /** A Discord-styled settings row: icon, label, optional summary, chevron or switch. */
+    private fun buildRow(
+        context: Context,
+        title: String,
+        height: Int,
+        rowBackground: android.graphics.drawable.Drawable? = null,
+        summary: String? = null,
+        checked: Boolean? = null,
+        disabled: Boolean = false,
+    ): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 13f), 0, dp(context, 16f), 0)
+            minimumHeight = height
+            isClickable = checked == null && !disabled
+            isFocusable = isClickable
+            alpha = if (disabled) 0.45f else 1f
+            contentDescription = title
         }
-        row.isClickable = true
-        row.isFocusable = true
-        row.contentDescription = ROW_TEXT
-        row.layoutParams = ViewGroup.LayoutParams(width, height)
+        val bg = rowBackground?.constantState?.newDrawable(context.resources)?.mutate()
+            ?: GradientDrawable().apply { setColor(COLOR_ROW) }
+        row.background = bg
+
+        val icon = TextView(context).apply {
+            text = "B"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(COLOR_BRAND)
+            }
+        }
+        row.addView(icon, LinearLayout.LayoutParams(dp(context, 19f), dp(context, 19f)))
+
+        val textColumn = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(context, 13f), 0, dp(context, 8f), 0)
+        }
+        textColumn.addView(TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(COLOR_TEXT)
+        })
+        if (summary != null) {
+            textColumn.addView(TextView(context).apply {
+                text = summary
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(COLOR_MUTED)
+            })
+        }
+        row.addView(textColumn)
+
+        if (checked != null) {
+            val toggle = Switch(context).apply {
+                isChecked = checked
+                isEnabled = !disabled
+            }
+            row.addView(toggle)
+        } else {
+            row.addView(TextView(context).apply {
+                text = "›"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+                setTextColor(COLOR_MUTED)
+                gravity = Gravity.CENTER
+            })
+        }
         return row
+    }
+
+    private fun openSettingsPage(activity: Activity, settingsRoot: ViewGroup) {
+        if (pageRef?.get()?.isAttachedToWindow == true) return
+        hiddenChildren = (0 until settingsRoot.childCount).map { i ->
+            val child = settingsRoot.getChildAt(i)
+            child to child.visibility
+        }
+        for ((child, _) in hiddenChildren) child.visibility = View.GONE
+
+        val density = activity.resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density + 0.5f).toInt()
+
+        val page = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(COLOR_BG)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(COLOR_BG)
+            setPadding(dp(12f), dp(12f), dp(16f), dp(12f))
+        }
+        val back = TextView(activity).apply {
+            text = "‹"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            setTextColor(COLOR_TEXT)
+            setPadding(dp(4f), 0, dp(16f), 0)
+            setOnClickListener { closeSettingsPage() }
+        }
+        header.addView(back, LinearLayout.LayoutParams(dp(40f), dp(48f)))
+        header.addView(TextView(activity).apply {
+            text = ROW_TEXT
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextColor(COLOR_TEXT)
+        })
+        page.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(56f),
+        ))
+        page.addView(divider(activity))
+
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(sectionHeader(activity, "Phoenix"))
+
+        val noTrackRow = buildRow(
+            activity,
+            "No Track",
+            dp(56f),
+            summary = "Block Sentry, AppsFlyer and crash reporting",
+            checked = NativeSettings.noTrackEnabled(),
+        )
+        val toggle = noTrackRow.getChildAt(2) as Switch
+        toggle.setOnCheckedChangeListener { _, checked -> setNoTrack(checked) }
+        content.addView(noTrackRow)
+        content.addView(divider(activity))
+
+        content.addView(sectionHeader(activity, "Legacy ReactJS features (not yet on Phoenix)"))
+        val pending = listOf(
+            "Developer Settings",
+            "Fake Nitro",
+            "Unindent",
+            "Don't Round My Timestamps",
+            "Platform Spoof (iOS)",
+            "Hide Typing Indicator",
+            "Hide Friend Request Badge",
+            "Silent Typing",
+        )
+        for (label in pending) {
+            content.addView(buildRow(activity, label, dp(48f), disabled = true))
+        }
+        content.addView(TextView(activity).apply {
+            text = "Those features only work in the ReactJS client for now."
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(COLOR_MUTED)
+            setPadding(dp(16f), dp(8f), dp(16f), dp(16f))
+        })
+
+        val scroll = ScrollView(activity).apply { addView(content) }
+        page.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f,
+        ))
+
+        settingsRoot.addView(page)
+        page.bringToFront()
+        pageRef = WeakReference(page)
+        log("opened native BetterChudcord settings page")
+    }
+
+    private fun closeSettingsPage() {
+        val page = pageRef?.get() ?: return
+        (page.parent as? ViewGroup)?.removeView(page)
+        pageRef = null
+        for ((child, visibility) in hiddenChildren) {
+            if (child.parent != null) child.visibility = visibility
+        }
+        hiddenChildren = emptyList()
+        log("closed BetterChudcord settings page")
+    }
+
+    private fun divider(context: Context): View = View(context).apply {
+        setBackgroundColor(COLOR_DIVIDER)
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+    }
+
+    private fun sectionHeader(context: Context, title: String): TextView =
+        TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(COLOR_MUTED)
+            setPadding(dp(context, 16f), dp(context, 16f), dp(context, 16f), dp(context, 8f))
+        }
+
+    private fun setNoTrack(checked: Boolean) {
+        val updated = NativeSettings.updateLegacy("noTrack", checked)
+        log(if (updated == null) "failed to write noTrack to settings.json"
+            else "menu set noTrack=$checked (local settings.json)")
     }
 
     private fun isPhoenixActive(context: Context): Boolean = runCatching {
@@ -261,132 +449,5 @@ object PhoenixMenu {
             current = current.baseContext
         }
         return current as? Activity
-    }
-
-    private fun showDialog(activity: Activity) {
-        val density = activity.resources.displayMetrics.density
-        val dp: (Int) -> Int = { value -> (value * density + 0.5f).toInt() }
-
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), dp(12))
-        }
-        val scroll = ScrollView(activity).apply { addView(container) }
-
-        container.addView(sectionHeader(activity, dp, "Phoenix"))
-
-        addSwitch(
-            container,
-            activity,
-            dp,
-            "No Track",
-            "Block Sentry, AppsFlyer and crash reporting",
-            NativeSettings.noTrackEnabled(),
-        ) { checked -> setNoTrack(checked) }
-
-        container.addView(sectionHeader(activity, dp, "Legacy ReactJS features (not yet on Phoenix)"))
-        val pending = listOf(
-            "Developer Settings",
-            "Fake Nitro",
-            "Unindent",
-            "Don't Round My Timestamps",
-            "Platform Spoof (iOS)",
-            "Hide Typing Indicator",
-            "Hide Friend Request Badge",
-            "Silent Typing",
-        )
-        for (label in pending) addUnavailableRow(container, activity, dp, label)
-
-        val note = TextView(activity).apply {
-            text = "Those features only work in the ReactJS client for now."
-            textSize = 12f
-            alpha = 0.6f
-            setPadding(0, dp(4), 0, dp(8))
-        }
-        container.addView(note)
-
-        AlertDialog.Builder(activity)
-            .setTitle("BetterChudcord")
-            .setView(scroll)
-            .setPositiveButton("Close", null)
-            .show()
-    }
-
-    private fun setNoTrack(checked: Boolean) {
-        val updated = NativeSettings.updateLegacy("noTrack", checked)
-        if (updated == null) {
-            log("failed to write noTrack to settings.json")
-            return
-        }
-        log("menu set noTrack=$checked (local settings.json; manager remote prefs stay unchanged)")
-    }
-
-    private fun sectionHeader(context: Context, dp: (Int) -> Int, title: String): TextView =
-        TextView(context).apply {
-            text = title
-            textSize = 13f
-            alpha = 0.7f
-            setPadding(0, dp(12), 0, dp(4))
-        }
-
-    private fun addSwitch(
-        parent: LinearLayout,
-        context: Context,
-        dp: (Int) -> Int,
-        title: String,
-        summary: String,
-        checked: Boolean,
-        onChange: (Boolean) -> Unit,
-    ) {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(10))
-        }
-        val textColumn = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        textColumn.addView(TextView(context).apply {
-            text = title
-            textSize = 16f
-        })
-        textColumn.addView(TextView(context).apply {
-            text = summary
-            textSize = 12f
-            alpha = 0.7f
-        })
-        val toggle = Switch(context).apply {
-            isChecked = checked
-            setOnCheckedChangeListener { _, value ->
-                runCatching { onChange(value) }
-                    .onFailure { log("menu toggle failed: $it") }
-            }
-        }
-        row.addView(textColumn)
-        row.addView(toggle)
-        parent.addView(row)
-    }
-
-    private fun addUnavailableRow(
-        parent: LinearLayout,
-        context: Context,
-        dp: (Int) -> Int,
-        title: String,
-    ) {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            alpha = 0.45f
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        row.addView(TextView(context).apply {
-            text = title
-            textSize = 15f
-        })
-        row.addView(TextView(context).apply {
-            text = "Not available in Phoenix yet"
-            textSize = 12f
-        })
-        parent.addView(row)
     }
 }

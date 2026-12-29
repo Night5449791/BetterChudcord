@@ -66,7 +66,7 @@ The manager is organised into five categories at the bottom:
 
 When Discord runs in **Phoenix** mode, open your profile → **Settings**. A **BetterChudcord** row is
 inserted right after the first settings rows (Account / Content & Social / Data & Privacy) and
-opens a native dialog. It currently offers the **No Track** switch (which gates Sentry, AppsFlyer
+opens a native in-app settings page styled like Discord's own. It currently offers the **No Track** switch (which gates Sentry, AppsFlyer
 and crash reporting hooks live); Phoenix has no bundled **Silent Typing** plugin or native typing
 hook, so Silent Typing is available only in the legacy ReactJS client. The dialog reads and writes
 the same file as the manager (`settings.json`); No Track changes persist across Discord
