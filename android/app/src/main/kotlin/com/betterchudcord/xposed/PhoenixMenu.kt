@@ -14,9 +14,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -27,21 +25,22 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
- * Adds a "BetterChudcord" entry to Discord Phoenix's in-app Settings screen and opens a
+ * Adds a "BetterChudcord" native row to Discord Phoenix's in-app Settings screen and opens a
  * native settings dialog when it is tapped.
  *
- * Phoenix ("leyline") renders its UI with custom Android views whose accessibility node
- * ids carry test tags such as `settings-phone` and `settings.row.privacy`. Those ids are
- * not stored as View tags, so we query `View.createAccessibilityNodeInfo()` on the view
- * tree, find the privacy row, and place a native overlay button directly beneath it in
- * the Activity's content FrameLayout. An OnPreDrawListener keeps the button aligned while
- * the settings list scrolls and hides it when the settings screen closes.
+ * Phoenix ("leyline") renders its UI with custom Android views whose accessibility node ids
+ * carry test tags such as `settings-phone` and `settings.row.privacy`. Those ids are not stored
+ * as View tags, so we query `View.createAccessibilityNodeInfo()`, locate the privacy row, walk
+ * up to its containing vertical list (`hc$a`), and insert our own Android Button as a real
+ * sibling of that row. It therefore scrolls and lays out with the settings list instead of
+ * floating above it.
  */
 object PhoenixMenu {
     private const val TAG = "BetterChudcord"
     private const val SETTINGS_ROOT_ID = "settings-phone"
     private const val ROW_ID_PREFIX = "settings.row."
     private const val PREFERRED_ANCHOR = "settings.row.privacy"
+    private const val SETTINGS_LIST_CLASS = "com.discord.nativeapp.leyline.hc\$a"
     private const val ROW_TEXT = "BetterChudcord"
 
     private var moduleRef: XposedModule? = null
@@ -51,11 +50,7 @@ object PhoenixMenu {
     private var currentActivity: WeakReference<Activity>? = null
 
     private var pendingRoot: WeakReference<View>? = null
-    private var anchorRef: WeakReference<View>? = null
-    private var contentRef: WeakReference<FrameLayout>? = null
-    private var overlayRef: WeakReference<FrameLayout>? = null
-    private var buttonRef: WeakReference<Button>? = null
-    private var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
+    private var rowRef: WeakReference<View>? = null
 
     private val pendingScan = Runnable {
         val root = pendingRoot?.get()?.takeIf { it.isAttachedToWindow }
@@ -86,10 +81,7 @@ object PhoenixMenu {
                     val result = chain.proceed()
                     runCatching {
                         val activity = chain.getThisObject() as? Activity
-                        if (activity != null) {
-                            currentActivity = WeakReference(activity)
-                            hideOverlay()
-                        }
+                        if (activity != null) currentActivity = WeakReference(activity)
                     }
                     return result
                 }
@@ -143,7 +135,7 @@ object PhoenixMenu {
 
     private fun scheduleScan(root: View?) {
         if (root == null) return
-        if (anchorRef?.get()?.isAttachedToWindow == true) return
+        if (rowRef?.get()?.isAttachedToWindow == true) return
         pendingRoot = WeakReference(root)
         mainHandler.removeCallbacks(pendingScan)
         mainHandler.postDelayed(pendingScan, 300L)
@@ -157,7 +149,7 @@ object PhoenixMenu {
     }.getOrNull()
 
     private fun scanNow(root: View) {
-        if (anchorRef?.get()?.isAttachedToWindow == true) return
+        if (rowRef?.get()?.isAttachedToWindow == true) return
         if (!isPhoenixActive(root.context)) return
 
         val stack = ArrayDeque<View>()
@@ -176,120 +168,67 @@ object PhoenixMenu {
             }
         }
         val anchor = preferred ?: rows.firstOrNull()
-        if (!settingsRootSeen || anchor == null) {
-            hideOverlay()
-            return
-        }
-        installOverlay(anchor)
+        if (!settingsRootSeen || anchor == null) return
+        installRow(anchor)
     }
 
-    private fun installOverlay(anchor: View) {
-        val activity = findActivity(anchor.context) ?: currentActivity?.get()
-        val content = activity?.findViewById<View>(android.R.id.content) as? FrameLayout
-        if (activity == null || content == null) {
-            log("no activity/content available for BetterChudcord menu")
-            return
+    private fun installRow(anchor: View) {
+        var current: View? = anchor
+        var container: ViewGroup? = null
+        var rowWrapper: View? = null
+        while (current != null) {
+            val parent = current.parent as? ViewGroup ?: break
+            if (parent.javaClass.name == SETTINGS_LIST_CLASS || parent is LinearLayout) {
+                container = parent
+                rowWrapper = current
+                break
+            }
+            current = parent
         }
-        val existing = overlayRef?.get()
-        if (buttonRef?.get() != null && existing?.parent === content) {
-            anchorRef = WeakReference(anchor)
-            updatePosition()
+        if (container == null || rowWrapper == null) {
+            log("settings list container not found for BetterChudcord row")
             return
         }
 
-        val overlay = FrameLayout(activity).apply {
-            isClickable = false
-            isFocusable = false
+        val activity = findActivity(container.context) ?: currentActivity?.get()
+        if (activity == null) {
+            log("no activity available for BetterChudcord row")
+            return
         }
-        val button = buildRow(activity, anchor)
-        button.setOnClickListener {
+
+        val lp = rowWrapper.layoutParams
+        val params = cloneLayoutParams(lp, rowWrapper.width, rowWrapper.height)
+        val row = buildRow(rowWrapper.context, rowWrapper.width, rowWrapper.height)
+        row.setOnClickListener {
             runCatching { showDialog(activity) }
                 .onFailure { log("failed to show BetterChudcord menu: $it") }
         }
-        overlay.addView(button)
-        content.addView(
-            overlay,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            ),
-        )
+        val index = (container.indexOfChild(rowWrapper) + 1).coerceAtMost(container.childCount)
+        container.addView(row, index, params)
+        rowRef = WeakReference(row)
+        log("injected native BetterChudcord row into ${container.javaClass.name} at $index (lp=${lp?.javaClass?.name})")
+    }
 
-        anchorRef = WeakReference(anchor)
-        contentRef = WeakReference(content)
-        overlayRef = WeakReference(overlay)
-        buttonRef = WeakReference(button)
-
-        val listener = object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                updatePosition()
-                return true
+    private fun cloneLayoutParams(source: ViewGroup.LayoutParams?, width: Int, height: Int): ViewGroup.LayoutParams {
+        if (source != null) {
+            runCatching {
+                val copy = source.javaClass
+                    .getConstructor(ViewGroup.LayoutParams::class.java)
+                    .newInstance(source)
+                copy.width = width
+                copy.height = height
+                return copy
+            }
+            runCatching {
+                return source.javaClass
+                    .getConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                    .newInstance(width, height)
             }
         }
-        content.viewTreeObserver.addOnPreDrawListener(listener)
-        preDrawListener = listener
-        updatePosition()
-        log("injected BetterChudcord row below $PREFERRED_ANCHOR")
+        return ViewGroup.LayoutParams(width, height)
     }
 
-    private fun updatePosition() {
-        val anchor = anchorRef?.get()
-        val button = buttonRef?.get()
-        val content = contentRef?.get()
-        val overlay = overlayRef?.get()
-        if (anchor == null || button == null || content == null || overlay == null) {
-            hideOverlay()
-            return
-        }
-        if (!anchor.isAttachedToWindow || !content.isAttachedToWindow) {
-            hideOverlay()
-            return
-        }
-        val anchorLoc = IntArray(2)
-        val contentLoc = IntArray(2)
-        anchor.getLocationInWindow(anchorLoc)
-        content.getLocationInWindow(contentLoc)
-        val density = content.resources.displayMetrics.density
-        val gap = (density * 2f).toInt()
-        val x = anchorLoc[0] - contentLoc[0]
-        val top = anchorLoc[1] - contentLoc[1] + anchor.height + gap
-        val width = anchor.width.coerceAtLeast(1)
-        val height = anchor.height.coerceAtLeast((density * 48f).toInt())
-        val headerBottom = (density * 231f).toInt()
-        val visible = top + height <= content.height && top >= headerBottom - height / 2
-        if (!visible) {
-            button.visibility = View.GONE
-            return
-        }
-        button.visibility = View.VISIBLE
-        val lp = button.layoutParams as FrameLayout.LayoutParams
-        if (lp.width != width || lp.height != height || lp.leftMargin != x || lp.topMargin != top) {
-            lp.width = width
-            lp.height = height
-            lp.leftMargin = x
-            lp.topMargin = top
-            lp.gravity = Gravity.TOP or Gravity.START
-            button.layoutParams = lp
-        }
-    }
-
-    private fun hideOverlay() {
-        val listener = preDrawListener
-        val content = contentRef?.get()
-        if (listener != null && content != null) {
-            runCatching { content.viewTreeObserver.removeOnPreDrawListener(listener) }
-        }
-        preDrawListener = null
-        overlayRef?.get()?.let { overlay ->
-            (overlay.parent as? ViewGroup)?.removeView(overlay)
-        }
-        anchorRef = null
-        contentRef = null
-        overlayRef = null
-        buttonRef = null
-    }
-
-    private fun buildRow(context: Context, anchor: View): Button {
+    private fun buildRow(context: Context, width: Int, height: Int): Button {
         val density = context.resources.displayMetrics.density
         val row = Button(context)
         row.text = ROW_TEXT
@@ -297,19 +236,16 @@ object PhoenixMenu {
         row.gravity = Gravity.CENTER_VERTICAL or Gravity.START
         row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         row.setTextColor(Color.rgb(242, 243, 245))
-        val inset = (density * 44f).toInt().coerceAtMost((anchor.width * 0.25f).toInt())
+        val inset = (density * 44f).toInt().coerceAtMost((width * 0.25f).toInt())
         row.setPadding(inset, 0, (density * 16f).toInt(), 0)
-        val background = GradientDrawable().apply {
+        row.background = GradientDrawable().apply {
             setColor(Color.rgb(43, 45, 49))
             cornerRadius = density * 6f
         }
-        row.background = background
         row.isClickable = true
         row.isFocusable = true
         row.contentDescription = ROW_TEXT
-        row.layoutParams = FrameLayout.LayoutParams(anchor.width, anchor.height).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
+        row.layoutParams = ViewGroup.LayoutParams(width, height)
         return row
     }
 
