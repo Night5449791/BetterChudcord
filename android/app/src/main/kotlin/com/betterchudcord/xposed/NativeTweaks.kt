@@ -35,9 +35,12 @@ object NativeTweaks {
             val sentry = classLoader.loadClass("io.sentry.android.core.SentryInitProvider")
             val onCreate = sentry.getDeclaredMethod("onCreate")
             module.hook(onCreate).intercept(object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any? = true
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    if (NativeSettings.noTrackEnabled()) return true
+                    return chain.proceed()
+                }
             })
-            info(module, "SentryInitProvider blocked")
+            info(module, "SentryInitProvider hook installed (gated by noTrack)")
         }.onFailure { warn(module, "Sentry hook unavailable", it) }
 
         runCatching {
@@ -52,14 +55,17 @@ object NativeTweaks {
                     impl.declaredMethods.filter { it.name == "start" }.forEach { method ->
                         runCatching {
                             module.hook(method).intercept(object : XposedInterface.Hooker {
-                                override fun intercept(inner: XposedInterface.Chain): Any? = null
+                                override fun intercept(inner: XposedInterface.Chain): Any? {
+                                    if (NativeSettings.noTrackEnabled()) return null
+                                    return inner.proceed()
+                                }
                             })
                         }.onFailure { warn(module, "AppsFlyer start hook failed", it) }
                     }
                     return result
                 }
             })
-            info(module, "AppsFlyerLib.start blocked")
+            info(module, "AppsFlyerLib.start hook installed (gated by noTrack)")
         }.onFailure { warn(module, "AppsFlyer hook unavailable", it) }
 
         runCatching {
@@ -69,11 +75,13 @@ object NativeTweaks {
                 .forEach { method ->
                     val returnsString = method.returnType == String::class.java
                     module.hook(method).intercept(object : XposedInterface.Hooker {
-                        override fun intercept(chain: XposedInterface.Chain): Any? =
-                            if (returnsString) "" else null
+                        override fun intercept(chain: XposedInterface.Chain): Any? {
+                            if (!NativeSettings.noTrackEnabled()) return chain.proceed()
+                            return if (returnsString) "" else null
+                        }
                     })
                 }
-            info(module, "libdiscore crash reporting hooks installed")
+            info(module, "libdiscore crash reporting hooks installed (gated by noTrack)")
         }.onFailure { warn(module, "CrashReporting hooks unavailable", it) }
     }
 

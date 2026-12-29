@@ -1,7 +1,7 @@
 name: betterchudcord
 description: BetterChudcord manager for Discord and the BetterChudcord LSPosed module.
 publish_to: 'none'
-version: 0.7.1+27
+version: 0.8.0+28
 
 environment:
   sdk: '>=3.10.0 <4.0.0'

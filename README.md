@@ -1,222 +1,235 @@
 # BetterChudcord
 
-An LSPosed module for the official Discord Android app (`com.discord`) that adds Equicord-style enhancements without modifying the APK. It injects its own Hermes JS bundle before Discord's React Native bundle, hooks the public `JSBundleLoader` factory methods to get there, and adds a few native tweaks in Kotlin.
+BetterChudcord is an LSPosed module for the official Discord Android app (`com.discord`). It adds
+Equicord-style extras without modifying Discord's APK, and it comes with its own manager app so
+you don't have to edit JSON files by hand.
 
-Tested baseline: Discord `359.20 - Stable` and `361.5 - Alpha` (Hermes HBC 98).
+The manager lets you choose between two clients:
 
-## Phoenix port (Rust + Flutter)
+- **Phoenix (recommended)** — Discord's native Rust client, extended with our Rust plugin runtime
+  (QuickJS) and Equicord 2 plugin support.
+- **ReactJS (legacy)** — Discord's classic React Native client with the BetterChudcord Hermes
+  bundle injected before Discord's own bundle.
 
-- The module app UI is now Flutter (`lib/main.dart`): a manager for Discord/BetterChudcord with client-mode switch, Phoenix plugin toggles, runtime status and quick actions.
-- The native runtime is Rust (`phoenix/`) using QuickJS via `rquickjs`: it embeds Equicord 2's `prelude.js`/`polyfills.js` for plugin compatibility and adds the BetterChudcord API (`betterchudcord` global).
-- Bundled Equicord 2 plugins (currently `SilentTyping`) run inside Discord Phoenix; Phoenix gate bypass and silent typing native hooks are applied from Rust.
-- See `docs/PHOENIX_API.md` and `TODO.md` for the API reference and remaining work.
+> New here? Jump to [Install](#install), then [Using the manager](#using-the-manager).
+> Developers: [Build from source](#build-from-source) and
+> [docs/PHOENIX_API.md](docs/PHOENIX_API.md) are the next stops.
 
-## Features
+Current version: **0.8.0 (28)**. Tested with Discord **361.5 Alpha (361205)** on Android arm64;
+the legacy bundle was also tested on Discord **359.20 Stable**.
 
-- **No Track** (on by default): blocks Sentry / analytics `initSentry` and `track` calls from JS; blocks Sentry initialization, AppsFlyer `start`, and libdiscore crash-reporting hooks natively.
-- **Developer Settings**: makes `DeveloperExperimentStore.isDeveloper` follow the setting so Discord developer experiment settings can be opened.
-- **Silent Typing**: suppresses `startTyping`, `stopTyping`, and `sendTyping`.
-- **AMOLED Theme** (experimental): best-effort pure-black dark theme built from the `SemanticColor` module; skipped if the module is not available.
-- **Animation Speed**: native hooks on `ValueAnimator.setDuration` and `Animation.setDuration`, scaled from the setting.
-- **BetterChudcord settings page**: injects a BetterChudcord section with two rows, **Settings** (core options) and **Plugins**.
-- **Plugins tab**: split into **BetterChudcord** and **Equicord** categories.
-  - BetterChudcord: mobile-specific plugins (Hide Typing Indicator, Platform Spoof (iOS), Hide Friend Request Badge).
-  - Equicord: ported plugins first (FakeNitro, Don't Round My Timestamps, Unindent), followed by the full generated Equicord plugin catalog with metadata and settings definitions. Unported catalog entries are shown disabled with a "Not ported yet" note until a mobile runtime port exists.
-  - FakeNitro bypasses Nitro checks (`canUseClientThemes`, `canUsePremiumAppIcons`, `canUseCustomStickersEverywhere`, `canUseEmojisEverywhere`, `canUseAnimatedEmojis`, `canStreamQuality`, `canUseHighVideoUploadQuality`, soundboard, etc.) and converts unusable custom emoji markdown in outgoing `sendMessage`/`editMessage` content into CDN links. Has its own settings page.
-  - Unindent trims leading indentation from codeblocks in outgoing send/edit content.
-  - Don't Round My Timestamps rounds relative timestamps down via `moment.relativeTimeRounding`.
-- **External plugins**: loads small JS plugin files from Discord's files directory, including CommonJS bundles written against an Equicord-compatible API (`definePlugin`, `definePluginSettings`, webpack finders, `@webpack/common`, `@api/Settings`, `@api/MessageEvents`, `@utils/*`).
-- **Equicord compatibility layer**: `betterchudcord.equicord` / `require("@webpack")` / `require("@api/Settings")` / `require("@webpack/common")` etc. See below.
+## What's inside
 
-## Project layout
-
-```
-lib/main.dart            Flutter manager UI
-android/app/             Android / LSPosed host (Kotlin + Flutter embedding)
-  src/main/kotlin/...    Main.kt, MainActivity.kt, ManagerBridge.kt, NativeTweaks.kt
-  src/main/assets/       betterchudcord.bundle (build output), phoenix/ JS API, phoenix-plugins/
-phoenix/                 Rust Phoenix runtime (QuickJS plugin engine, native hooks, JNI)
-bundle/                  JS bundle source (esbuild + hermes-compiler)
-  src/metro.js           __d / __r hooks, module registry, finders
-  src/patcher.js         before / after / instead
-  src/storage.js         settings persistence in Discord's files dir
-  src/runtime.js         built-in patches, AMOLED, external plugins, settings UI
-  src/ui/settings.js     Discord settings page injection
-keystore/                fixed module signing key (self-use, non-secret)
-.github/workflows/       CI: build Hermes bundle + debug APK
-```
-
-## Build
-
-Requirements: Node.js 20+, JDK 17+, Android SDK (platform 36, build-tools 36.0.0).
-
-```bash
-cd bundle
-npm ci
-npm run build          # writes android/app/src/main/assets/betterchudcord.bundle
-
-cd ..
-./gradlew :app:assembleDebug
-```
-
-Output: `build/app/outputs/flutter-apk/app-debug.apk`.
-
-Pushing to `master`/`main` runs `.github/workflows/build.yml`, which rebuilds the Hermes bundle, builds the APK, and uploads the `BetterChudcord-debug` artifact.
+| Part | Where | What it does |
+|---|---|---|
+| Manager app | `lib/`, `android/` | Flutter app built with `prism_ui`. Switch clients, manage plugins/settings, import plugins, read logs, pick the UI language |
+| Android host | `android/app/src/main/kotlin/...` | LSPosed entry point (`Main.kt`), manager backend (`ManagerBridge.kt`), Flutter activity (`MainActivity.kt`) |
+| Phoenix runtime | `phoenix/` | Rust + QuickJS runtime that patches the Phoenix access gate, loads plugins, runs native hooks |
+| Phoenix JS layer | `android/app/src/main/assets/phoenix/` | Equicord 2 compatibility (`prelude.js`, `polyfills.js`), host adapter (`host.js`), BetterChudcord API (`betterchudcord.js`) |
+| Bundled plugins | `android/app/src/main/assets/phoenix-plugins/` | `SilentTyping.js` + `index.json` (metadata and settings schema for the manager) |
+| Legacy bundle | `bundle/` | ReactJS Hermes bundle source (esbuild + Hermes compiler) |
+| Docs | `docs/PHOENIX_API.md`, `TODO.md`, `AGENTS.md` | API reference, roadmap, contributor notes |
 
 ## Install
 
-1. Install the debug APK.
-2. Enable **BetterChudcord** in LSPosed / Vector.
-3. Scope it to **Discord (`com.discord`)**.
-4. Restart Discord (or reboot the device).
+1. Install the module APK (`app-release.apk` from CI or a local build).
+2. Open LSPosed (or a compatible manager), enable **BetterChudcord**, and scope it to
+   **Discord (`com.discord`)**.
+3. Fully close Discord and open it again. (If LSPosed asks for a device restart after first
+   enabling the module, follow LSPosed's prompt.)
+4. Open the **BetterChudcord** manager app to pick a client, plugins and settings.
 
-Debug builds show a `BetterChudcord JS injected` toast on startup after the bundle is injected.
+The repo ships a fixed self-use signing key (`keystore/***REMOVED***.jks`, alias and password
+`***REMOVED***`) so new builds can be installed over old ones without losing the LSPosed scope.
 
-## Settings
+## Using the manager
 
-- UI: Discord Settings -> **BetterChudcord** section.
-- File: `/data/data/com.discord/files/betterchudcord/settings.json`
+The manager is organised into five categories at the bottom:
 
-Defaults:
+- **Home** — a quick summary of module/Discord versions, LSPosed connection, runtime info and
+  shortcuts (open Discord, open Discord's app info, refresh). `Home → Overview → Health` shows
+  whether the Phoenix gate bypass, typing hook and plugins loaded.
+- **Discord** — switch between **ReactJS (legacy)** and **Phoenix (Rust)**, check which native
+  hooks are active, open Discord, and inspect Discord's package version.
+- **Plugins** — browse bundled plugins (search + tag filters), toggle them, and open a plugin to
+  see **Overview**, **Settings** (editable settings from the plugin schema) or **Raw** JSON.
+  `Plugins → External` lists imported plugins (enable/delete); `Plugins → Install` imports a
+  plugin from a URL or a local `.js` file.
+- **Settings** — `Core` edits legacy ReactJS options (No Track, Developer Settings, Silent
+  Typing, Animation Speed) plus the **manager language**; `Phoenix` shows runtime info
+  and lets you reset plugin overrides; `Legacy` edits the old ReactJS plugin switches and
+  FakeNitro options.
+- **Runtime** — engine/hook status, runtime logs (all / plugin-related / errors) mirrored from
+  Discord, and paths/versions for troubleshooting.
 
-```json
-{
-  "noTrack": true,
-  "developerSettings": false,
-  "silentTyping": false,
-  "amoled": false,
-  "animationSpeed": 1,
-  "plugins": {
-    "dontRoundMyTimestamps": false,
-    "noTypingIndicator": false,
-    "platformSpoof": false,
-    "noPendingCount": false,
-    "fakeNitro": false,
-    "unindent": false
-  },
-  "pluginSettings": {
-    "fakeNitro": {
-      "enableEmojiBypass": true,
-      "emojiSize": 48,
-      "transformEmojis": true,
-      "enableStickerBypass": true,
-      "stickerSize": 160,
-      "transformStickers": true,
-      "transformCompoundSentence": false,
-      "enableStreamQualityBypass": true,
-      "enableClipsBypass": true,
-      "useStickerHyperLinks": true,
-      "useEmojiHyperLinks": true,
-      "hyperLinkText": "{{NAME}}",
-      "disableEmbedPermissionCheck": false
-    }
-  },
-  "externalPlugins": []
-}
+### In-Discord settings (Phoenix)
+
+When Discord runs in **Phoenix** mode, open your profile → **Settings**. A **BetterChudcord** row is
+inserted right after the first settings rows (Account / Content & Social / Data & Privacy) and
+opens a native dialog. It can toggle the bundled **Silent Typing** plugin and its
+`enabledGlobally` option, and the **No Track** switch (which gates Sentry, AppsFlyer and crash
+reporting hooks live). The dialog reads and writes the same files as the manager
+(`files/betterchudcord/equicord-settings.json` and `settings.json`), so the two stay in sync;
+features that exist only in the ReactJS client are listed as not yet available on Phoenix.
+
+### Manager language
+
+`Settings → Core → General → Manager language` switches between **简体中文** and **English**.
+This only changes the manager app itself; Discord is not affected. The choice is stored in the
+manager's own preferences (`manager_prefs.xml`) and defaults to the system language (Chinese →
+Simplified Chinese, otherwise English).
+
+### Switching clients
+
+Pick **ReactJS (legacy)** or **Phoenix (Rust)** in `Discord → Client → Launch mode` (or
+`Home → Quick → Client`). The setting is written to Discord's `discord_fat_client` preference
+through LSPosed remote preferences. Fully close Discord and reopen it to apply.
+
+### Plugins
+
+- **Bundled plugins** live in the module APK (`SilentTyping` today). Turning a plugin on/off
+  writes to `equicord-settings.json`; the Rust runtime reloads plugins within about 400 ms.
+- **External plugins** are Equicord 2-compatible `.js` bundles. Import one from a URL or the
+  Android file picker; the manager stores it, syncs it through LSPosed remote files, and the
+  module copies it into Discord's `files/betterchudcord/phoenix-plugins/`. The runtime picks up
+  the new file automatically.
+- A plugin file needs a manifest header, for example:
+  ```js
+  // @name MyPlugin
+  // @description Does something useful
+  // @author Your Name
+  // @tags Chat
+  // @enabled false
+  ```
+  Plugin bundles are esbuild IIFEs that call `equicord.definePlugin(...)`. See
+  [docs/PHOENIX_API.md](docs/PHOENIX_API.md) for the full API, settings schema, `dataStore`,
+  `betterchudcord` global and examples.
+
+### Where settings live
+
+Inside Discord's data directory (`/data/data/com.discord/files/betterchudcord/`):
+
+| File / folder | Used by |
+|---|---|
+| `equicord-settings.json` | Phoenix plugin enable flags and per-plugin settings |
+| `phoenix-plugins/*.js` | Bundled + external Phoenix plugins |
+| `phoenix-plugin-data/` | Plugin storage and `equicord.dataStore` files |
+| `phoenix-runtime.log` | Rust runtime log (also mirrored into the manager) |
+| `settings.json` | Legacy ReactJS settings |
+| `plugins/*.js` | Legacy ReactJS external plugins (listed in `settings.json` → `externalPlugins`) |
+
+The manager's own files live in the manager app's data directory: `external-plugins/` for
+imported plugin bundles, `runtime/phoenix-runtime.log` for the mirrored log, and
+`shared_prefs/manager_prefs.xml` for the manager language.
+
+## How it works (short version)
+
+- **Legacy ReactJS:** Kotlin hooks React Native's public `JSBundleLoader` factory methods and
+  makes the returned loader load `assets://betterchudcord.bundle` from the module APK before
+  Discord's own bundle. The JS bundle hooks Metro's `__d` / `__r` to build a module registry and
+  apply runtime patches.
+- **Phoenix:** Kotlin loads `libbetterchudcord.so`, which waits for Discord's `libapp.so`, patches
+  the `ClientAccessGate` access check (after verifying the original instruction bytes), and
+  starts QuickJS. Each plugin gets its own QuickJS context with the `equicord` and
+  `betterchudcord` APIs.
+- **Manager ↔ Discord:** the manager writes LSPosed remote preferences (`betterchudcord_native`)
+  and remote files (`plugin-*.js`). `Main.kt` listens for changes and updates the files in
+  Discord's data directory. Discord's runtime log is mirrored back to the manager through an
+  explicit broadcast to `LogReceiver`.
+- **Native hooks:** Discord 361.5 arm64 offsets are pinned in `phoenix/src/hooks.rs` and guarded
+  by byte checks; an unknown Discord build is left untouched and logged.
+
+## Build from source
+
+### Requirements
+
+- Node.js 20+ (CI uses 22) for the legacy Hermes bundle
+- JDK 21, Android SDK platform 36, build-tools 36.0.0, NDK `27.2.12479018`
+- Rust stable with the `aarch64-linux-android` target
+- Flutter stable (`prism_ui ^0.2.0` needs Flutter ≥ 3.47 / Dart ≥ 3.10)
+
+The easiest path is GitHub Actions: push to `master`/`main` (or run **Build APK** manually from
+the Actions tab). It builds the Hermes bundle, tests and compiles the Rust runtime, runs
+`flutter analyze`, builds the release APK, and uploads it as the **`BetterChudcord-debug`**
+artifact (the artifact name is historical; the APK inside is `app-release.apk`).
+
+To build locally, run these in order from the repo root:
+
+```bash
+# 1. Legacy Hermes bundle -> android/app/src/main/assets/betterchudcord.bundle
+cd bundle
+npm ci
+npm run build
+cd ..
+
+# 2. Rust runtime tests (host)
+cargo test --manifest-path phoenix/Cargo.toml
+
+# 3. Rust runtime for Android arm64
+#    Adjust ANDROID_HOME to your SDK location.
+NDK="$ANDROID_HOME/ndk/27.2.12479018"
+TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+export CC_aarch64_linux_android="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
+export AR_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
+cargo build --manifest-path phoenix/Cargo.toml --release --target aarch64-linux-android
+mkdir -p android/app/src/main/jniLibs/arm64-v8a
+cp phoenix/target/aarch64-linux-android/release/libbetterchudcord.so \
+   android/app/src/main/jniLibs/arm64-v8a/
+
+# 4. Flutter manager APK
+cat > android/local.properties <<EOF
+sdk.dir=$ANDROID_HOME
+flutter.sdk=$(dirname "$(dirname "$(which flutter)")")
+EOF
+flutter pub get
+flutter analyze --no-fatal-infos --no-fatal-warnings
+chmod +x android/gradlew
+flutter build apk --release --target-platform android-arm64
 ```
 
-The native animation hook re-reads `animationSpeed` about once per second and clamps it to `0.1`–`5`.
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
-## External plugins
+Handy dev checks:
 
-Put JS files in:
+- `cargo run --manifest-path phoenix/Cargo.toml --example sim -- /tmp/bc-sim` runs the QuickJS
+  plugin engine on your computer without Android (use a scratch directory containing
+  `betterchudcord/equicord-settings.json` and optional plugins under
+  `betterchudcord/phoenix-plugins/`).
+- `cargo test --manifest-path phoenix/Cargo.toml` runs the Rust test in `phoenix/tests/runtime.rs`.
 
-```
-/data/data/com.discord/files/betterchudcord/plugins/<file>.js
-```
+## Legacy ReactJS client notes
 
-List the filenames in `settings.json` under `externalPlugins`, for example `["example.js"]`. A plugin file is a function body that returns `onLoad` / `onUnload`:
+The legacy client keeps the old BetterChudcord bundle and settings page:
 
-```js
-// file contents
-return {
-    onLoad: function () {
-        var api = betterchudcord;
-        var store = api.metro.findByProps("getChannel");
-        api.log("example plugin loaded", !!store);
-    },
-    onUnload: function () {}
-};
-```
-
-Injected `betterchudcord` API:
-
-- `betterchudcord.metro`: `findByProps`, `findByPropsAll`, `findByName`, `findByStoreName`, `findAllByProps`, `requireModule`, `forEachModule`, `addModuleHook`
-- `betterchudcord.patcher`: `before`, `after`, `instead`
-- `betterchudcord.settings`, `saveSettings()`, `applySetting(key)`
-- `betterchudcord.native`: `getNativeModule`, `readFileText`, `writeFileText`, `documentsDir`
-- `betterchudcord.log`, `betterchudcord.warn`
-- `betterchudcord.equicord`: Equicord-compatible API (see below)
-
-## Equicord-compatible plugin API
-
-External plugin files can be CommonJS modules using the Equicord plugin shape. The loader provides a `require()` that resolves these virtual modules:
-
-- `@webpack`: `find`, `findAll`, `findByProps`, `findByPropsLazy`, `findByCode`, `findByCodeLazy`, `findStore`, `findStoreLazy`, `findComponentByCode`, `findComponentLazy`, `mapMangledModule`, `mapMangledModuleLazy`, `waitFor`, `waitForStore`, `onceReady`, `proxyLazy`, `filters` (`byProps`, `byCode`, `byStoreName`, `componentByCode`), `common`
-- `@webpack/common`: `Flux`, `FluxDispatcher`, `React`, `moment`, `useStateFromStores`, store proxies (`UserStore`, `ChannelStore`, `GuildStore`, `GuildMemberStore`, `MessageStore`, `SelectedChannelStore`, `TypingStore`, `EmojiStore`, `StickersStore`, `PermissionStore`, etc.), `IconUtils`, `PermissionsBits`, `DraftType`, `StickerFormatType`, `UploadHandler`, `openModal`, `showToast`, ...
-- `@api/Settings`: `definePluginSettings`, `Settings`, `SettingsStore`, `useSettings`
-- `@api/MessageEvents`: pre-send / pre-edit listeners (`addMessagePreSendListener`, `addMessagePreEditListener`, ...)
-- `@api/PluginManager`: `isPluginEnabled`, `isPluginRequired`, ...
-- `@utils/types`: `definePlugin`, `makeRange`, `OptionType`, `StartAt`, `ReporterTestable`, `PluginTags`
-- `@utils/Logger`: `Logger`
-- `@utils/constants`: `Devs`, `EquicordDevs` (placeholder author objects)
-- `@utils/lazy`: `proxyLazy`, `makeLazy`, `lazyDestructure`
-- `@utils/misc`: `classes`, `parseUrl`, `sleep`, `escapeRegExp`, `isValidHttpUrl`, ...
-- `@utils/react`, `@utils/discord`: small helper sets
-- Unknown `@api/*`, `@utils/*`, `@components/*`, `@webpack/*` imports resolve to warning stubs so plugins can at least load.
-
-Plugin definition example:
-
-```js
-const { definePlugin, definePluginSettings, OptionType } = require("@utils/types");
-const { findByProps } = require("@webpack");
-
-const settings = definePluginSettings({
-    flag: { type: OptionType.BOOLEAN, description: "Example toggle", default: true },
-    mode: {
-        type: OptionType.SELECT,
-        description: "Example select",
-        options: [{ label: "A", value: "a", default: true }, { label: "B", value: "b" }]
-    }
-});
-
-module.exports = definePlugin({
-    name: "MyPlugin",
-    description: "Ported from Equicord",
-    settings,
-    start() {
-        const platform = findByProps("getPlatform");
-        betterchudcord.log("started", !!platform, settings.store.flag);
-    },
-    stop() {}
-});
-```
-
-Plugin settings are stored under `pluginSettings[<plugin name>]` in `settings.json`, and the Plugins tab automatically shows a gear button for plugins with settings.
-
-### Porting caveats
-
-- Equicord `patches` are regex replacements against Discord's JavaScript source. Discord Android ships Hermes bytecode, so source patches cannot be applied. Translate those patches to runtime hooks in `start()` using `@webpack` finders and `betterchudcord.patcher` (`before` / `after` / `instead`), or to `onBeforeMessageSend` / `onBeforeMessageEdit` + `@api/MessageEvents`.
-- Desktop-only APIs (DOM, CSS stylesheets, context menus, chat bar buttons, profile decorations, native Electron/IPC) are stubs on mobile.
-- `onBeforeMessageSend` / `onBeforeMessageEdit` listeners run synchronously in the current mobile send/edit hooks; async listeners returning a Promise are not awaited before sending.
-- Raw Equicord `.tsx` sources are not evaluated directly. Bundle them to CommonJS first (e.g. `esbuild --bundle --format=cjs --platform=neutral`), keeping `@webpack`, `@api/*`, `@utils/*` external so the compat `require()` can resolve them.
-- `Devs` / `EquicordDevs` are placeholder author objects (name + id 0) for display; they do not contain the real author IDs.
-
-## How injection works
-
-- Kotlin hooks React Native's public `com.facebook.react.bridge.JSBundleLoader` factory methods (`createAssetLoader`, `createFileLoader`, etc.) and hooks `loadScript` on the returned loader instance. The loader is asked to load `assets://betterchudcord.bundle` from the module APK before Discord's own bundle runs.
-- The JS bundle intercepts Metro's `__d` definition function. Discord 361.5 calls `__d(global, factory, moduleId, dependencyMap)` and keeps its module map private (its `__c` is `clear()`, not a getter), so BetterChudcord records every definition and wraps each factory itself. Finders and module hooks operate on this captured registry.
-- The JS bundle intercepts `__r(0)` to initialize before Discord's entry module runs.
+- Core options: No Track, Developer Settings, Silent Typing, Animation Speed (native hook,
+  0.1×–5×).
+- Built-in plugins: FakeNitro, Don't Round My Timestamps, Unindent, Hide Typing Indicator,
+  Platform Spoof (iOS), Hide Friend Request Badge, plus the generated Equicord catalog (unported
+  entries stay disabled with a "Not ported yet" note).
+- External ReactJS plugins go in `files/betterchudcord/plugins/<file>.js` and must be listed in
+  `settings.json` → `externalPlugins`. They can use the legacy `betterchudcord.metro`,
+  `betterchudcord.patcher`, `betterchudcord.settings` API or the CommonJS-style Equicord shims
+  (`require("@webpack")`, `@webpack/common`, `@api/Settings`, `@api/MessageEvents`, `@utils/*`)
+  implemented in `bundle/src/`. Unknown virtual modules resolve to warning stubs so plugins can
+  still load.
+- Equicord's regex `patches` target Discord's JavaScript source, which does not exist in Hermes
+  bytecode; translate them to runtime hooks or pre-send/edit listeners instead.
 
 ## Known limitations
 
-- Only static/build verification and basic runtime smoke checks have been done; every feature has not been exhaustively verified in the live UI.
-- Discord updates can change R8 names, Metro internals, or `SemanticColor` structure. The loader hooks target public React Native classes rather than obfuscated names, but future RN/Discord changes may still require updates.
-- AMOLED is experimental and only rewrites dark background semantic tokens; it may not cover every screen.
-- The settings page depends on Discord settings modules (`SETTING_RENDERER_CONFIG`, `createList`, `getRootNavigationRef`, `NavigationContainer`); if they are missing it logs a diagnostic and skips the UI, while `settings.json` remains editable.
-- Only the main process is hooked; Discord's `:phoenix` restart process is ignored.
-- The keystore in `keystore/***REMOVED***.jks` is a self-use module key (password `***REMOVED***`) kept in the repo so CI builds keep a stable signature for in-place updates. It is not intended for publishing to any app store.
+- Phoenix native hooks target Discord **361.5 Alpha (361205) arm64** with pinned offsets.
+  Locators and multi-version tables are still on the roadmap, so a Discord update may disable
+  hooks until offsets are updated.
+- Many Equicord gateway/REST/store/UI APIs are still safe stubs in Phoenix; plugins load, but
+  features that need live Discord data or UI slots are not ported yet.
+- Legacy ReactJS features depend on Discord's internal modules; Discord updates can change R8
+  names or Metro internals and require adjustments.
+- Only the main Discord process is hooked; the `:phoenix` restart process is ignored.
+
+See [TODO.md](TODO.md) for the full list of remaining work.
 
 ## Credits and license
 
-Design inspired by RevengeXposed / Revenge, ShiggyXposed, Vendetta/Bunny, and Equicord/Vencord. Licensed under GPL-3.0.
+Inspired by RevengeXposed / Revenge, ShiggyXposed, Vendetta/Bunny, Equicord/Vencord and the
+`prism_ui` project. Licensed under GPL-3.0.

@@ -8,7 +8,6 @@ export var settings = {
     noTrack: true,
     developerSettings: false,
     silentTyping: false,
-    amoled: false,
     animationSpeed: 1,
     phoenix: {
         allowSwitchWithoutNitro: true,
@@ -50,7 +49,6 @@ function merge(raw) {
     if (Object.prototype.hasOwnProperty.call(raw, "noTrack")) settings.noTrack = !!raw.noTrack;
     if (Object.prototype.hasOwnProperty.call(raw, "developerSettings")) settings.developerSettings = !!raw.developerSettings;
     if (Object.prototype.hasOwnProperty.call(raw, "silentTyping")) settings.silentTyping = !!raw.silentTyping;
-    if (Object.prototype.hasOwnProperty.call(raw, "amoled")) settings.amoled = !!raw.amoled;
     if (Object.prototype.hasOwnProperty.call(raw, "animationSpeed")) {
         var speed = Number(raw.animationSpeed);
         if (!isNaN(speed) && speed > 0) settings.animationSpeed = speed;

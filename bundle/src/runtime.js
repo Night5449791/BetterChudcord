@@ -32,7 +32,6 @@ import { initPhoenixPatches, detectClientType } from "./phoenix.js";
 var initialized = false;
 var externalInstances = [];
 var devPatched = typeof WeakSet !== "undefined" ? new WeakSet() : null;
-var AMOLED_THEME_KEY = "bc-amoled";
 
 function wrapMethod(object, name, factory) {
     if (!object) return;
@@ -153,72 +152,8 @@ function applyModulePatches(id, exports) {
     applyGenericPluginPatches(exports);
 }
 
-function applyAmoled(enabled) {
-    var tokenRef = findByProps("SemanticColor");
-    if (!tokenRef) {
-        warn("SemanticColor module not found; AMOLED theme skipped");
-        return;
-    }
-
-    var appearance = findByProps("updateTheme");
-    var themeKey = AMOLED_THEME_KEY;
-
-    try {
-        if (enabled) {
-            if (tokenRef.Theme) tokenRef.Theme.BC_AMOLED = themeKey;
-            if (tokenRef.RawColor) tokenRef.RawColor.BC_AMOLED_BLACK = "#000000";
-
-            var semantic = tokenRef.SemanticColor || {};
-            var semanticKeys = Object.keys(semantic);
-            for (var i = 0; i < semanticKeys.length; i++) {
-                var key = semanticKeys[i];
-                var map = semantic[key];
-                if (!map) continue;
-                var base = map.darker || map.dark || map.light;
-                if (!base) continue;
-
-                var clone = {};
-                for (var prop in base) clone[prop] = base[prop];
-                if (/BACKGROUND|BG_|CHAT|MODAL|HEADER|SIDEBAR|CARD|PANEL|INPUT|ELEVATION|SURFACE/i.test(key)) {
-                    if (Object.prototype.hasOwnProperty.call(clone, "raw")) clone.raw = "BC_AMOLED_BLACK";
-                    if (typeof clone.value === "string") clone.value = "#000000";
-                }
-                map[themeKey] = clone;
-            }
-
-            var shadow = tokenRef.Shadow || {};
-            var shadowKeys = Object.keys(shadow);
-            for (var j = 0; j < shadowKeys.length; j++) {
-                var shadowMap = shadow[shadowKeys[j]];
-                if (!shadowMap || !shadowMap.darker) continue;
-                var shadowClone = {};
-                for (var shadowProp in shadowMap.darker) shadowClone[shadowProp] = shadowMap.darker[shadowProp];
-                shadowMap[themeKey] = shadowClone;
-            }
-
-            if (appearance && typeof appearance.updateTheme === "function") {
-                if (typeof appearance.setShouldSyncAppearanceSettings === "function") {
-                    appearance.setShouldSyncAppearanceSettings(false);
-                }
-                appearance.updateTheme(themeKey);
-            }
-        } else {
-            if (tokenRef.Theme) {
-                try {
-                    delete tokenRef.Theme.BC_AMOLED;
-                } catch (e) {}
-            }
-            if (appearance && typeof appearance.updateTheme === "function") {
-                appearance.updateTheme("darker");
-            }
-        }
-    } catch (e) {
-        warn("AMOLED theme update failed", e);
-    }
-}
-
 function applySetting(key) {
-    if (key === "amoled") applyAmoled(!!settings.amoled);
+    // Core settings are read live by the patched modules; nothing else to do here.
 }
 
 function loadExternalPlugins(api) {
@@ -884,7 +819,6 @@ export function initRuntime() {
 
     loadSettings().then(function () {
         if (settings.phoenix && settings.phoenix.allowSwitchWithoutNitro) initPhoenixPatches();
-        applyAmoled(!!settings.amoled);
         registerCatalogPlugins();
         initPluginPatches();
         loadExternalPlugins(api);

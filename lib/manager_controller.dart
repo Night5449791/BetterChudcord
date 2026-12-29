@@ -159,7 +159,6 @@ class ManagerController extends ChangeNotifier {
         'noTrack': true,
         'developerSettings': false,
         'silentTyping': false,
-        'amoled': false,
         'animationSpeed': 1.0,
         'phoenix': <String, dynamic>{
           'allowSwitchWithoutNitro': true,

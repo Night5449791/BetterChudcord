@@ -90,28 +90,6 @@ class SettingsPage extends StatelessWidget {
         ],
       );
     }
-    if (subtab == 1) {
-      return ManagerPageScroll(
-        children: [
-          const SizedBox(height: 8),
-          ManagerSection(
-            title: context.t('Appearance'),
-            caption: context.t('Legacy ReactJS client theme options'),
-            items: [
-              ToggleRow(
-                title: context.t('AMOLED Theme'),
-                subtitle: context.t(
-                  'Best-effort pure-black dark theme for the ReactJS client',
-                ),
-                glyph: ManagerGlyphs.settings,
-                value: legacy['amoled'] == true,
-                onChanged: (value) => _setLegacy(context, ['amoled'], value),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
     return ManagerPageScroll(
       children: [
         const SizedBox(height: 8),

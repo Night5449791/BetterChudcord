@@ -655,9 +655,6 @@ export function patchSettingsUI(api) {
             }),
             settingsRow("Silent Typing", "Do not send typing indicators.", !!api.settings.silentTyping, function (next) {
                 api.settings.silentTyping = next; api.saveSettings(); api.applySetting("silentTyping"); rerender();
-            }),
-            settingsRow("AMOLED Theme", "Experimental pure-black theme. Reload if colors do not update.", !!api.settings.amoled, function (next) {
-                api.settings.amoled = next; api.saveSettings(); api.applySetting("amoled"); rerender();
             })
         ];
 

@@ -66,7 +66,6 @@ const Map<String, String> _zh = <String, String>{
   'From file': '从文件',
   'Core': '核心',
   'General': '通用',
-  'Appearance': '外观',
   'Performance': '性能',
   'Data': '数据',
   'Legacy': '旧版',
@@ -260,10 +259,6 @@ const Map<String, String> _zh = <String, String>{
   'Expose Discord developer experiment settings': '显示 Discord 开发者实验设置',
   'Silent Typing (ReactJS)': '静默输入（ReactJS）',
   'Suppress typing indicators in the legacy client': '在旧版客户端中隐藏输入状态提示',
-  'Legacy ReactJS client theme options': '旧版 ReactJS 客户端主题选项',
-  'AMOLED Theme': 'AMOLED 主题',
-  'Best-effort pure-black dark theme for the ReactJS client':
-      '为 ReactJS 客户端启用尽力而为的纯黑深色主题',
   'Animation speed scales native ValueAnimator and Animation durations in the Discord process.':
       '动画速度会缩放 Discord 进程中原生 ValueAnimator 和 Animation 的时长。',
   'Phoenix runtime': 'Phoenix 运行时',

@@ -44,7 +44,7 @@ const _categories = <_CategoryDef>[
     _TabDef('Install', ['From URL', 'From file']),
   ]),
   _CategoryDef('Settings', ManagerGlyphs.settings, [
-    _TabDef('Core', ['General', 'Appearance', 'Performance']),
+    _TabDef('Core', ['General', 'Performance']),
     _TabDef('Phoenix', ['Runtime', 'Data']),
     _TabDef('Legacy', ['Plugins', 'FakeNitro']),
   ]),
