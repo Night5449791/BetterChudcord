@@ -89,7 +89,8 @@ that is how this project is normally shipped.
   show its description and settings schema. If `index.json` is missing, `ManagerBridge` falls
   back to scanning `// @name` headers.
 - **Pinned hooks:** `phoenix/src/hooks.rs` has hard-coded offsets for Discord 361.5 Alpha
-  (`361205`, arm64) and checks the original instruction bytes before patching. If bytes do not
+  (`361205`, arm64) — ClientAccessGate (`0x3904894`, `0x3916308`) and FakeNitro emoji capability
+  (`0x2b3fd98`) — and checks the original instruction bytes before patching. If bytes do not
   match, leave the build untouched and log it. Never blindly "fix" offsets for a new Discord
   version — add locators / version tables instead.
 - **Toolchain pins:** Gradle wrapper `9.5.0`, AGP `9.3.1`, Kotlin `2.4.20`,

@@ -80,6 +80,7 @@ pub struct Shared {
     pub plugin_dir: PathBuf,
     pub plugin_data_dir: PathBuf,
     pub settings_path: PathBuf,
+    pub legacy_settings_path: PathBuf,
     pub timers: Mutex<TimerStore>,
     pub last_settings_mtime: Mutex<Option<SystemTime>>,
 }
@@ -91,12 +92,14 @@ impl Shared {
         let plugin_dir = betterchudcord_dir.join("phoenix-plugins");
         let plugin_data_dir = betterchudcord_dir.join("phoenix-plugin-data");
         let settings_path = betterchudcord_dir.join("equicord-settings.json");
+        let legacy_settings_path = betterchudcord_dir.join("settings.json");
         let _ = fs::create_dir_all(&plugin_data_dir);
         Arc::new(Self {
             files_dir,
             plugin_dir,
             plugin_data_dir,
             settings_path,
+            legacy_settings_path,
             timers: Mutex::new(TimerStore::new()),
             last_settings_mtime: Mutex::new(None),
         })
@@ -128,6 +131,31 @@ impl Shared {
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = mtime;
         true
+    }
+
+    pub fn read_legacy_settings(&self) -> Option<String> {
+        fs::read_to_string(&self.legacy_settings_path).ok()
+    }
+
+    /// Reads the manager-synced legacy settings.json so native Phoenix hooks follow the
+    /// same FakeNitro switch and options as the ReactJS client.
+    pub fn fake_nitro_emoji_enabled(&self) -> bool {
+        let raw = match self.read_legacy_settings() {
+            Some(raw) => raw,
+            None => return false,
+        };
+        let json: serde_json::Value = match serde_json::from_str(&raw) {
+            Ok(value) => value,
+            Err(_) => return false,
+        };
+        if json.get("plugins").and_then(|p| p.get("fakeNitro")).and_then(|v| v.as_bool()) != Some(true) {
+            return false;
+        }
+        json.get("pluginSettings")
+            .and_then(|p| p.get("fakeNitro"))
+            .and_then(|n| n.get("enableEmojiBypass"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
     }
 
     pub fn read_storage(&self, plugin: &str) -> Option<String> {

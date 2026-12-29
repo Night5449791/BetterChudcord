@@ -1,4 +1,5 @@
 use std::ffi::CStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use crate::log;
@@ -7,6 +8,12 @@ use crate::log;
 // by the expected original bytes so an unsupported build is left untouched.
 const ACCESS_FN_OFFSET: usize = 0x3904894;
 const ACCESS_SELECTOR_OFFSET: usize = 0x3916308;
+// Discord 361.5 Alpha (361205) arm64: emoji capability/success sentinel check with a
+// single caller (0x859614). Returning 0xff (success) skips the INVALID_ANIMATED_EMOJI /
+// INVALID_EXTERNAL_EMOJI error path when FakeNitro's emoji bypass is enabled.
+const EMOJI_CAP_OFFSET: usize = 0x2b3fd98;
+const EMOJI_CAP_ORIG: [u8; 8] = [0xff, 0x43, 0x01, 0xd1, 0xfd, 0x7b, 0x03, 0xa9];
+const EMOJI_CAP_PATCH: [u8; 8] = [0xe0, 0x1f, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6];
 
 const ACCESS_FN_ORIG: [u8; 20] = [
     0xff, 0x03, 0x02, 0xd1, 0xfd, 0x7b, 0x04, 0xa9, 0xf7, 0x2b, 0x00, 0xf9, 0xf6, 0x57, 0x06,
@@ -20,6 +27,7 @@ const SELECTOR_ORIG: [u8; 8] = [0xff, 0x03, 0x01, 0xd1, 0xfd, 0x7b, 0x02, 0xa9];
 const SELECTOR_PATCH: [u8; 8] = [0x40, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6];
 
 static PATCH_LOCK: Mutex<()> = Mutex::new(());
+static EMOJI_CAP_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 #[repr(C)]
 struct DlPhdrInfo {
@@ -164,4 +172,41 @@ pub fn patch_gate(base: usize) -> bool {
         "ClientAccessGate selector",
     );
     producer == 1 && selector == 1
+}
+
+/// Applies or reverts the FakeNitro emoji capability bypass according to the live setting.
+/// Both states are byte-verified so a different Discord build is left untouched.
+pub fn set_fake_nitro(base: usize, enabled: bool) -> bool {
+    let _guard = PATCH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let target = base + EMOJI_CAP_OFFSET;
+    unsafe {
+        let current = std::slice::from_raw_parts(target as *const u8, EMOJI_CAP_PATCH.len());
+        if current != EMOJI_CAP_ORIG && current != EMOJI_CAP_PATCH {
+            log::error(&format!(
+                "FakeNitro emoji capability bytes mismatch at libapp.so+0x{EMOJI_CAP_OFFSET:x}; unsupported Discord build?"
+            ));
+            return false;
+        }
+        let was_active = current == EMOJI_CAP_PATCH;
+        if enabled == was_active {
+            return true;
+        }
+        let (bytes, action) = if enabled {
+            (&EMOJI_CAP_PATCH, "patched")
+        } else {
+            (&EMOJI_CAP_ORIG, "restored")
+        };
+        if !write_memory(target, bytes) {
+            return false;
+        }
+        EMOJI_CAP_ACTIVE.store(enabled, Ordering::Release);
+        log::info(&format!(
+            "FakeNitro {action} Phoenix emoji capability at libapp.so+0x{EMOJI_CAP_OFFSET:x}"
+        ));
+        true
+    }
+}
+
+pub fn fake_nitro_active() -> bool {
+    EMOJI_CAP_ACTIVE.load(Ordering::Acquire)
 }

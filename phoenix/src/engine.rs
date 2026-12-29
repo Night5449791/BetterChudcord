@@ -7,7 +7,7 @@ use rquickjs::{CatchResultExt, Context, Function, Object, Persistent, Runtime};
 use serde_json::{json, Value};
 
 use crate::host::Shared;
-use crate::{host, log};
+use crate::{hooks, host, log};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_plugins.rs"));
 
@@ -67,7 +67,7 @@ pub fn run_sim(files_dir: &str) {
     log::info("sim finished");
 }
 
-pub fn run(files_dir: &str, _libapp_base: usize) {
+pub fn run(files_dir: &str, libapp_base: usize) {
     let shared = Shared::new(files_dir);
     log::info(&format!(
         "Phoenix runtime starting (files={}, plugin_dir={})",
@@ -83,6 +83,7 @@ pub fn run(files_dir: &str, _libapp_base: usize) {
         }
     };
     engine.load_all();
+    hooks::set_fake_nitro(libapp_base, shared.fake_nitro_emoji_enabled());
 
     let mut last_check = Instant::now();
     loop {
@@ -91,6 +92,7 @@ pub fn run(files_dir: &str, _libapp_base: usize) {
 
         if last_check.elapsed() >= Duration::from_millis(400) {
             last_check = Instant::now();
+            hooks::set_fake_nitro(libapp_base, shared.fake_nitro_emoji_enabled());
             let settings_changed = shared.settings_mtime() != engine.last_mtime;
             let plugins_changed = shared.plugin_dir_mtime() != engine.last_plugin_mtime;
             if settings_changed || plugins_changed {

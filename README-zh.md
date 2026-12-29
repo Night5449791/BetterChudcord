@@ -62,6 +62,7 @@ Discord 以 **Phoenix** 模式运行时，打开你的头像 → **设置**。�
 Social / Data & Privacy）之后会多出一行 **BetterChudcord**，点开是 Discord 风格的原生应用内设置页，目前里面提供
 **No Track** 开关（实时控制 Sentry、AppsFlyer 和崩溃上报 Hook 是否拦截）；
 Phoenix 没有内置 **Silent Typing** 插件，也没有输入 Hook，静默输入仅旧版 ReactJS 客户端可用。
+还提供 **Fake Nitro** 开关（表情能力绕过）；完整的链接转换仍在计划中。
 这个弹窗和管理器读写同一份 `settings.json`，No Track 改动在重启 Discord 后仍会保留；
 不过管理器界面仍显示上次保存的远程值，直到再次编辑；目前只在 ReactJS 客户端可用的功能会标注为 Phoenix 暂不可用。
 

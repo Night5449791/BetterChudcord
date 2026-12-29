@@ -33,7 +33,9 @@ larger hooks.
 - [ ] Port remaining BetterChudcord features to Phoenix native hooks:
   - [ ] No Track (Rust analytics/Sentry hooks in Phoenix)
   - [ ] Developer Settings
-  - [ ] FakeNitro (Nitro capability bypass + emoji/sticker link conversion)
+  - [x] FakeNitro emoji capability bypass (`libapp.so+0x2b3fd98`, guarded byte patch toggled
+        live from `settings.json` `plugins.fakeNitro` and `pluginSettings.fakeNitro.enableEmojiBypass`)
+  - [ ] FakeNitro emoji/sticker CDN link conversion, sticker/soundboard/stream quality/Clips bypasses
   - [ ] Unindent
   - [ ] Don't Round My Timestamps
   - [ ] Platform Spoof (iOS)

@@ -60,6 +60,21 @@ object NativeSettings {
         return if (writeJsonAtomic(file, json)) json else null
     }
 
+    /** Toggles one legacy ReactJS plugin flag (e.g. plugins.fakeNitro) in settings.json. */
+    @Synchronized
+    fun updateLegacyPlugin(name: String, enabled: Boolean): Boolean {
+        val file = legacySettingsFile() ?: return false
+        val json = readJson(file)
+        val plugins = json.optJSONObject("plugins") ?: JSONObject().also { json.put("plugins", it) }
+        plugins.put(name, enabled)
+        return writeJsonAtomic(file, json)
+    }
+
+    fun legacyPluginEnabled(name: String): Boolean {
+        val file = legacySettingsFile() ?: return false
+        return readJson(file).optJSONObject("plugins")?.optBoolean(name, false) ?: false
+    }
+
     @Synchronized
     private fun refreshLegacy() {
         val now = SystemClock.elapsedRealtime()

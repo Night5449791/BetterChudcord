@@ -15,7 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
+import android.widget.Switch as AndroidSwitch
 import android.widget.TextView
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
@@ -293,7 +293,7 @@ object PhoenixMenu {
         row.addView(textColumn)
 
         if (checked != null) {
-            val toggle = Switch(context).apply {
+            val toggle = AndroidSwitch(context).apply {
                 isChecked = checked
                 isEnabled = !disabled
             }
@@ -367,15 +367,28 @@ object PhoenixMenu {
             summary = "Block Sentry, AppsFlyer and crash reporting",
             checked = NativeSettings.noTrackEnabled(),
         )
-        val toggle = noTrackRow.getChildAt(2) as Switch
+        val toggle = noTrackRow.getChildAt(2) as AndroidSwitch
         toggle.setOnCheckedChangeListener { _, checked -> setNoTrack(checked) }
         content.addView(noTrackRow)
+        content.addView(divider(activity))
+
+        val fakeNitroRow = buildRow(
+            activity,
+            dp(56f),
+            summary = "Bypass Nitro emoji capability checks (more options in Manager)",
+            checked = NativeSettings.legacyPluginEnabled("fakeNitro"),
+        )
+        val fakeNitroToggle = fakeNitroRow.getChildAt(2) as AndroidSwitch
+        fakeNitroToggle.setOnCheckedChangeListener { _, checked ->
+            val ok = NativeSettings.updateLegacyPlugin("fakeNitro", checked)
+            log(if (ok) "menu set fakeNitro=$checked" else "failed to write fakeNitro=$checked")
+        }
+        content.addView(fakeNitroRow)
         content.addView(divider(activity))
 
         content.addView(sectionHeader(activity, "Legacy ReactJS features (not yet on Phoenix)"))
         val pending = listOf(
             "Developer Settings",
-            "Fake Nitro",
             "Unindent",
             "Don't Round My Timestamps",
             "Platform Spoof (iOS)",

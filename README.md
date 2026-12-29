@@ -66,12 +66,16 @@ The manager is organised into five categories at the bottom:
 
 When Discord runs in **Phoenix** mode, open your profile → **Settings**. A **BetterChudcord** row is
 inserted right after the first settings rows (Account / Content & Social / Data & Privacy) and
-opens a native in-app settings page styled like Discord's own. It currently offers the **No Track** switch (which gates Sentry, AppsFlyer
-and crash reporting hooks live); Phoenix has no bundled **Silent Typing** plugin or native typing
-hook, so Silent Typing is available only in the legacy ReactJS client. The dialog reads and writes
-the same file as the manager (`settings.json`); No Track changes persist across Discord
-restarts, though the manager screen still shows its last saved remote value until edited again; features that exist only in the ReactJS client are listed as not yet
-available on Phoenix.
+opens a native in-app settings page styled like Discord's own. It offers:
+
+- **No Track** — gates Sentry, AppsFlyer and crash-reporting hooks live.
+- **Fake Nitro** — bypasses Phoenix's Nitro emoji capability check; full emoji/sticker CDN link
+  conversion and the remaining Fake Nitro options are still pending.
+
+Both switches read and write `settings.json`, the same file the manager syncs; edits persist across
+Discord restarts, though the manager screen still shows its last saved remote value until edited
+again. Features that exist only in the ReactJS client (including Silent Typing) are listed as not
+yet available on Phoenix.
 
 ### Manager language
 
