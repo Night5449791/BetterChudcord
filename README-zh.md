@@ -36,8 +36,9 @@ JSON 文件。
 3. 彻底关闭 Discord，再重新打开。（如果首次启用后 LSPosed 提示需要重启设备，按它的提示操作。）
 4. 打开 **BetterChudcord** 管理器应用，选择客户端、插件和设置。
 
-仓库里固定使用自用签名密钥（`keystore/***REMOVED***.jks`，别名和密码都是 `***REMOVED***`），
-这样新版本可以直接覆盖安装，不用重新配置 LSPosed 作用域。
+所有版本使用同一把外部 PKCS12 签名密钥（别名 `night5449791`），CI 通过仓库 secrets
+（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）
+注入，不把私钥或密码写进仓库。这样新版本可以直接覆盖安装，不用重新配置 LSPosed 作用域。
 
 ## 使用管理器
 

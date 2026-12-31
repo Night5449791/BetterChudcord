@@ -6,6 +6,9 @@ build/
 local.properties
 *.apk
 *.aab
+*.p12
+*.jks
+*.keystore
 # JS bundle deps/output
 bundle/node_modules/
 bundle/dist/

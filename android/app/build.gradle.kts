@@ -3,6 +3,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val unifiedKeystorePath = System.getenv("KEYSTORE_PATH")?.trim().orEmpty()
+val unifiedKeystoreFile = unifiedKeystorePath
+    .takeIf { it.isNotEmpty() }
+    ?.let(::file)
+    ?.takeIf { it.isFile }
+
 android {
     namespace = "com.betterchudcord.xposed"
     compileSdk = 36
@@ -22,20 +28,25 @@ android {
     }
 
     signingConfigs {
-        create("module") {
-            storeFile = file("../../keystore/***REMOVED***.jks")
-            storePassword = "***REMOVED***"
-            keyAlias = "betterchudcord"
-            keyPassword = "***REMOVED***"
+        if (unifiedKeystoreFile != null) {
+            create("unified") {
+                storeFile = unifiedKeystoreFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("KEYSTORE_PASS")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "night5449791"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASS")
+            }
         }
     }
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("module")
+            if (unifiedKeystoreFile != null) {
+                signingConfig = signingConfigs.getByName("unified")
+            }
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("module")
+            signingConfig = signingConfigs.getByName(if (unifiedKeystoreFile != null) "unified" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

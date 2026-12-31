@@ -39,8 +39,10 @@ the legacy bundle was also tested on Discord **359.20 Stable**.
    enabling the module, follow LSPosed's prompt.)
 4. Open the **BetterChudcord** manager app to pick a client, plugins and settings.
 
-The repo ships a fixed self-use signing key (`keystore/***REMOVED***.jks`, alias and password
-`***REMOVED***`) so new builds can be installed over old ones without losing the LSPosed scope.
+All builds use one external PKCS12 signing key (alias `night5449791`) injected by CI from the
+repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
+and `ANDROID_KEY_PASSWORD`; no private key or password is stored in the repo. New builds can be
+installed over old ones without losing the LSPosed scope.
 
 ## Using the manager
 

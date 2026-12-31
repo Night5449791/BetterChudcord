@@ -34,7 +34,6 @@ The manager is a Flutter app using `prism_ui` (`lib/`), backed by Kotlin/LSPosed
 | `android/app/src/main/assets/phoenix/` | `prelude.js` / `polyfills.js` (Equicord 2), `host.js`, `betterchudcord.js` |
 | `android/app/src/main/assets/phoenix-plugins/` | No bundled plugins at present; manager metadata (`index.json`) |
 | `bundle/` | Legacy ReactJS bundle source (esbuild + Hermes compiler) |
-| `keystore/***REMOVED***.jks` | Fixed self-use signing key (alias/password `***REMOVED***`) |
 
 ## Build and test (the CI workflow is the source of truth)
 
@@ -99,8 +98,10 @@ that is how this project is normally shipped.
   `com.betterchudcord.xposed.**`.
 - **Versions:** bump both `pubspec.yaml` (`0.8.0+28`) and
   `android/app/build.gradle.kts` (`versionCode` / `versionName`) together.
-- **Signing:** keep `keystore/***REMOVED***.jks` (alias/password `***REMOVED***`) unchanged.
-  It lets `pm install -r` keep the module's LSPosed signature.
+- **Signing:** all builds use the external unified PKCS12 key (alias `night5449791`) injected
+  through the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+  `ANDROID_KEY_PASSWORD` repository secrets. Never commit a keystore or password. The stable key
+  lets `pm install -r` keep the module's LSPosed signature.
 - **Manager language is manager-only:** stored in the manager's own `manager_prefs.xml`
   (`manager_language`: `zh` or `en`) and never pushed to LSPosed remote preferences. Every new
   UI string must go through `context.t(...)` in `lib/l10n.dart`, with both English and Chinese
